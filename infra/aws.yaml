@@ -347,11 +347,12 @@ Resources:
       FunctionName: exo-api
       EndpointName: default
       EndpointType: HomeRegion
-      # Public: the app does its own auth (401 on everything but /health, /v1/meta, /docs).
-      # Phase 3 switches this to IamAuth so only ApiDistribution can call it. That needs a resource
-      # policy granting cloudfront.amazonaws.com lambda:InvokeWebFunctionEndpoint (SourceArn = the
-      # distribution); CloudFormation has no type for it, so it is set with `aws lambda-web put-resource-policy`.
-      AuthType: ApplicationManaged
+      # Only ApiDistribution may call it (signed by its OAC); the raw endpoint URL answers 403.
+      # The grant is a resource policy (cloudfront.amazonaws.com, lambda:InvokeWebFunctionEndpoint,
+      # aws:SourceArn = the distribution). CloudFormation has no type for it, so it is set with
+      # `aws lambda-web put-resource-policy` on the function ARN; redo it if the distribution is replaced.
+      # The app still does its own auth (401 on everything but /health, /v1/meta, /docs).
+      AuthType: IamAuth
       RevisionWeights:
         - RevisionId: !GetAtt ApiRevision.RevisionId
           Weight: 100
