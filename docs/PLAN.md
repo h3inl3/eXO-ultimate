@@ -30,16 +30,20 @@ apps/
   mobile/     Expo / React Native (iOS + Android)
 packages/
   shared/     Domain types, Zod schemas, scoring state machine, stat engine
-infra/        docker-compose for local Postgres + Redis
+infra/        aws.yaml (CloudFormation for the AWS stack) + docker-compose for local Postgres + Redis
 ```
 
 - **Shared logic, not shared screens.** Web and mobile share types, validation, the scoring state machine, stat computation and the API client. Each platform builds its own UI.
 - **API:** REST + OpenAPI under `/v1`. Changes are additive only. A minimum-client-version check forces updates of very old mobile builds.
-- **Auth:** OIDC provider (Clerk / Auth0 / Supabase Auth). PKCE on mobile, httpOnly cookies on web. Sign in with Apple is required if any other social login is offered.
-- **Storage:** PostgreSQL (managed), Redis (rate limits, queues), S3-compatible storage with pre-signed uploads.
+- **Auth:** Amazon Cognito user pool with managed login (email + password for now). Authorization code + PKCE on mobile, httpOnly cookies on web; the API verifies Cognito JWTs. Sign in with Apple is required if any other social login is offered.
+- **Storage:** PostgreSQL on Amazon RDS (db.t4g.micro, private subnets; the password lives in Secrets Manager). Planned, not yet provisioned in AWS: Redis (rate limits, queues) and S3 with pre-signed uploads. Locally, docker-compose runs Postgres and Redis.
 - **Push:** Expo Push (APNs + FCM).
 - **Observability:** Sentry on all clients and the API, plus structured logs.
-- **Deploy:** web on Vercel, API as a container (Fly.io / Render / AWS ECS), mobile via EAS Build + Submit.
+- **Deploy:** one AWS project, all Regional resources in **us-east-2** (only CloudFront, ACM certificates for it, WAF and CloudWatch Logs may use us-east-1).
+  - **API:** Lambda Web Function (`exo-api`, Node.js) from the CloudFormation stack `exo` (`infra/aws.yaml`), served at `https://api.exoteric.llc` through CloudFront. The endpoint uses IAM auth, so only that distribution can call it.
+  - **Web:** AWS Amplify Hosting (Next.js SSR), building `main` on every push, at `https://app.exoteric.llc`.
+  - **Mobile:** EAS Build + Submit (Expo org `h3inl3-exo`).
+  - **Domain:** `exoteric.llc`, registered at GoDaddy, DNS in a Route 53 hosted zone.
 
 ## 3. Key design decisions
 
@@ -184,3 +188,7 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 - **Auth across platforms:** do it early.
 - **Offline sync edge cases:** mitigated by the single-scorekeeper claim.
 - **Scoring UI usability:** prototype and field-test early.
+
+## 11. TODO
+
+- [ ] **WAF on `api.exoteric.llc` before public launch.** The API's CloudFront distribution has no firewall or rate limit (skipped on 2026-12-06 while in private beta). Attach an AWS WAF web ACL (scope `CLOUDFRONT`, created in us-east-1) with the AWS managed rule groups (Common, Known Bad Inputs, IP reputation) and a per-IP rate-based rule, via `WebACLId` on `ApiDistribution` in `infra/aws.yaml`. Turn on WAF logging too. Cost is about $6–8/month plus $0.60 per million requests.
