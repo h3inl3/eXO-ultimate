@@ -12,7 +12,7 @@ import { createApiClient } from '@exo/api-client';
 WebBrowser.maybeCompleteAuthSession();
 
 // Public values; EXPO_PUBLIC_* in apps/mobile/.env.local overrides them for local work.
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://v25ydrgx4xddvk50.sd3.lambda-web.us-east-2.on.aws';
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.exoteric.llc';
 const DOMAIN = process.env.EXPO_PUBLIC_COGNITO_DOMAIN ?? 'https://exo-709664800643.auth.us-east-2.amazoncognito.com';
 const CLIENT_ID = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID ?? '4t67itkf2m3sesi801jn4ou92l';
 /** Web app origin, for invite links (players accept them in any browser). */
