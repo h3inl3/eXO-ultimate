@@ -16,7 +16,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://v25ydrgx4xddvk50.sd3
 const DOMAIN = process.env.EXPO_PUBLIC_COGNITO_DOMAIN ?? 'https://exo-709664800643.auth.us-east-2.amazoncognito.com';
 const CLIENT_ID = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID ?? '4t67itkf2m3sesi801jn4ou92l';
 /** Web app origin, for invite links (players accept them in any browser). */
-export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://main.d14a3j7ogm6gq.amplifyapp.com';
+export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'https://app.exoteric.llc';
 
 const discovery = {
   authorizationEndpoint: `${DOMAIN}/oauth2/authorize`,

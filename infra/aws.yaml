@@ -21,10 +21,10 @@ Parameters:
 
   WebCallbackUrls:
     Type: CommaDelimitedList
-    Default: https://main.d14a3j7ogm6gq.amplifyapp.com/auth/callback,http://localhost:3000/auth/callback
+    Default: https://app.exoteric.llc/auth/callback,https://main.d14a3j7ogm6gq.amplifyapp.com/auth/callback,http://localhost:3000/auth/callback
   WebLogoutUrls:
     Type: CommaDelimitedList
-    Default: https://main.d14a3j7ogm6gq.amplifyapp.com/,http://localhost:3000/
+    Default: https://app.exoteric.llc/,https://main.d14a3j7ogm6gq.amplifyapp.com/,http://localhost:3000/
   MobileCallbackUrls:
     Type: CommaDelimitedList
     Default: exoultimate://auth/callback
