@@ -104,7 +104,16 @@ export const gameEvent = z.object({
   deviceId: z.string().min(1).max(100),
 });
 
-export const eventBatch = z.object({ events: z.array(gameEvent).min(1).max(500) });
+/** `removed` are ids undone since the last upload; send both together. */
+export const eventBatch = z.object({ events: z.array(gameEvent).max(500), removed: z.array(id).max(500).default([]) });
+
+const lineFields = z.object({
+  name: z.string().trim().min(1).max(40),
+  kind: z.enum(['O', 'D']),
+  playerIds: z.array(id).max(30).refine((ids) => new Set(ids).size === ids.length, 'a player is listed twice'),
+});
+export const lineSet = z.object({ lines: z.array(lineFields).max(30) });
+export const line = lineFields.extend({ id });
 
 export const playSave = z.object({
   name: z.string().trim().min(1).max(80),

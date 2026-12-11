@@ -56,7 +56,7 @@ A game is stored as an append-only list of events, e.g. `pull → pass → pass 
 ### 3.2 Offline-first sync
 - Each event gets a client-generated UUID, so writes are idempotent.
 - Events are stored on the device: SQLite (`expo-sqlite`) on mobile, IndexedDB on web.
-- `POST /v1/games/:id/events/batch` uploads when signal is available. Duplicates are ignored.
+- `POST /v1/games/:id/events/batch` uploads when signal is available. Duplicates are ignored. Undone events go in the same request's `removed` list; `seq` runs 0, 1, 2… with no gaps, and the server answers 409 when a device is out of step (it then reloads the log).
 - **One scorekeeper device per game** holds a claim on it, avoiding merge conflicts. A coach can hand the claim over. Other users watch live via `GET /v1/games/:id/stream` (SSE).
 
 ### 3.3 Scoring state machine (in `packages/shared`)
@@ -123,7 +123,7 @@ The current disc holder always has a **radial menu** open. **A completed pass is
   - Flick gestures instead of taps.
   - "Simple mode" for casual scorers.
 
-**Field-test the prototype at a practice before Phase 3.**
+**Field-test the prototype at a practice** (deferred past Phase 3; see TODO).
 
 ## 6. Play diagrams
 
@@ -149,7 +149,7 @@ Plays are stored as a vector JSON document with **normalized field coordinates (
 |------|-----------|
 | Teams | `GET/POST /teams`, `GET/PATCH /teams/:id`, `GET/POST/PATCH/DELETE /teams/:id/members` |
 | Roster | `GET/POST /teams/:id/players`, `PATCH/DELETE /players/:id`, `POST /players/:id/invite`, `POST /invites/:code/accept` |
-| Seasons | `GET/POST /teams/:id/seasons`, `PATCH /seasons/:id`, `GET/PUT /seasons/:id/roster`, `/seasons/:id/lines` |
+| Seasons | `GET/POST /teams/:id/seasons`, `PATCH /seasons/:id`, `GET/PUT /seasons/:id/roster`, `GET/PUT /seasons/:id/lines` |
 | Games | `GET/POST /seasons/:id/games`, `POST /seasons/:id/games/import`, `PATCH/DELETE /games/:id`, `POST /games/:id/claim`, `POST /games/:id/events/batch`, `GET /games/:id/events`, `GET /games/:id/stream`, `GET /games/:id/summary` |
 | Stats | `GET /seasons/:id/stats`, `GET /players/:id/stats` |
 | Plays | `GET/POST /teams/:id/plays`, `GET/PATCH/DELETE /plays/:id` |
@@ -191,4 +191,5 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 ## 11. TODO
 
+- [ ] **Field-test the stat-keeper UI at a practice.** Planned before Phase 3, deferred on 2026-12-11 to a later phase. Expect changes to the scoring screen afterwards.
 - [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Cost is about $9/month plus $0.60 per million requests and log storage.

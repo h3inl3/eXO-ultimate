@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { asc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   computeGameStats, error, eventBatch, game, gameCreate, gameEvent, gameImport, gameImported, gameUpdate, replay,
@@ -9,7 +9,7 @@ import { idParam, json } from '../openapi.ts';
 import { db } from '../db/client.ts';
 import { gameEvents, games, seasons } from '../db/schema.ts';
 import { HttpError, requireRole } from '../auth.ts';
-import { loadSeason } from './seasons.ts';
+import { loadSeason, requireTeamPlayers } from './seasons.ts';
 
 async function loadGame(id: string) {
   const [row] = await db
@@ -21,8 +21,8 @@ async function loadGame(id: string) {
   return row;
 }
 
-async function loadEvents(gameId: string): Promise<GameEvent[]> {
-  const rows = await db.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)).orderBy(asc(gameEvents.seq));
+async function loadEvents(gameId: string, from: Pick<typeof db, 'select'> = db): Promise<GameEvent[]> {
+  const rows = await from.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)).orderBy(asc(gameEvents.seq));
   return rows.map((r) => ({
     id: r.id,
     gameId: r.gameId,
@@ -129,17 +129,21 @@ export async function gameRoutes(app: FastifyInstance) {
   }, async (req) => {
     const { game, teamId } = await loadGame(req.params.id);
     const role = await requireRole(req, teamId, 'stat_keeper');
-    if (game.status === 'cancelled') throw new HttpError(409, 'the game is cancelled');
     const device = deviceId(req);
     const takeover = req.body?.force === true && (role === 'coach' || role === 'owner');
-    if (game.scorekeeperDevice && game.scorekeeperDevice !== device && !takeover) {
-      throw new HttpError(409, 'game is claimed by another device');
-    }
-    await db.update(games).set({ scorekeeperDevice: device, status: game.status === 'final' ? 'final' : 'live' }).where(eq(games.id, game.id));
-    return { claimed: true, deviceId: device };
+    return db.transaction(async (tx) => {
+      // Locked, so two devices claiming at once can't both succeed.
+      const [current] = await tx.select().from(games).where(eq(games.id, game.id)).for('update');
+      if (current!.status === 'cancelled') throw new HttpError(409, 'the game is cancelled');
+      if (current!.scorekeeperDevice && current!.scorekeeperDevice !== device && !takeover) {
+        throw new HttpError(409, 'game is claimed by another device');
+      }
+      await tx.update(games).set({ scorekeeperDevice: device, status: current!.status === 'final' ? 'final' : 'live' }).where(eq(games.id, game.id));
+      return { claimed: true, deviceId: device };
+    });
   });
 
-  // Idempotent batch upload from the scorekeeper device. Re-sending events is safe.
+  // Upload from the scorekeeper device: `removed` undoes events, `events` appends. Re-sending is safe.
   app.post<{ Params: { id: string } }>('/v1/games/:id/events/batch', {
     schema: {
       tags,
@@ -148,34 +152,42 @@ export async function gameRoutes(app: FastifyInstance) {
       body: json(eventBatch),
       response: {
         200: { type: 'object', required: ['accepted', 'duplicate', 'state'], properties: { accepted: { type: 'integer' }, duplicate: { type: 'integer' }, state: anyObject } },
+        400: json(error),
         409: json(error),
       },
     },
   }, async (req) => {
     const { game, teamId, rules } = await loadGame(req.params.id);
     await requireRole(req, teamId, 'stat_keeper');
-    if (game.scorekeeperDevice !== deviceId(req)) throw new HttpError(409, 'claim the game first');
+    const device = deviceId(req);
+    const { events, removed } = eventBatch.parse(req.body);
+    if (events.some((e) => e.gameId !== game.id)) throw new HttpError(400, 'event belongs to another game');
+    await requireTeamPlayers(teamId, events.flatMap((e) => [e.actor, e.receiver, ...(e.data?.line ?? [])]));
 
-    const { events } = eventBatch.parse(req.body);
-    const existing = await loadEvents(game.id);
-    const known = new Set(existing.map((e) => e.id));
-    const fresh = events.filter((e) => !known.has(e.id) && e.gameId === game.id);
+    return db.transaction(async (tx) => {
+      // Locked, so a retry can't interleave with the original, nor a takeover with an upload.
+      const [current] = await tx.select().from(games).where(eq(games.id, game.id)).for('update');
+      if (current!.scorekeeperDevice !== device) throw new HttpError(409, 'claim the game first');
 
-    // Validate the whole stream so the server never stores an impossible game.
-    const state = replay([...existing, ...fresh], rules as SeasonRules);
+      const undone = new Set(removed);
+      const kept = (await loadEvents(game.id, tx)).filter((e) => !undone.has(e.id));
+      const known = new Set(kept.map((e) => e.id));
+      const fresh = events.filter((e) => !known.has(e.id));
+      const log = [...kept, ...fresh].sort((a, b) => a.seq - b.seq);
+      // seq is 0, 1, 2… with no gaps or repeats, so only the tail can be removed or appended.
+      if (log.some((e, i) => e.seq !== i)) throw new HttpError(409, 'events are out of step with the server; reload the game');
+      // Validate the whole stream so the server never stores an impossible game.
+      const state = replay(log, rules as SeasonRules);
 
-    await db.transaction(async (tx) => {
-      if (fresh.length) {
-        await tx
-          .insert(gameEvents)
-          .values(fresh.map((e) => ({ ...e, clientTs: new Date(e.clientTs) })))
-          .onConflictDoNothing();
-      }
+      if (removed.length) await tx.delete(gameEvents).where(and(eq(gameEvents.gameId, game.id), inArray(gameEvents.id, removed)));
+      if (fresh.length) await tx.insert(gameEvents).values(fresh.map((e) => ({ ...e, clientTs: new Date(e.clientTs) })));
       if (state.phase === 'final') {
         await tx.update(games).set({ status: 'final', finalUs: state.us, finalThem: state.them }).where(eq(games.id, game.id));
+      } else if (current!.status === 'final') {
+        await tx.update(games).set({ status: 'live', finalUs: null, finalThem: null }).where(eq(games.id, game.id));
       }
+      return { accepted: fresh.length, duplicate: events.length - fresh.length, state };
     });
-    return { accepted: fresh.length, duplicate: events.length - fresh.length, state };
   });
 
   app.get<{ Params: { id: string } }>('/v1/games/:id/events', {

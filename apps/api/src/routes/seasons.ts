@@ -3,12 +3,12 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
-  error, season, seasonCreate, seasonRosterEntry, seasonRosterSet, seasonRules, seasonUpdate,
+  error, line, lineSet, season, seasonCreate, seasonRosterEntry, seasonRosterSet, seasonRules, seasonUpdate,
   type Division, type Role, type SeasonRules,
 } from '@exo/shared';
 import { idParam, json } from '../openapi.ts';
 import { db } from '../db/client.ts';
-import { gameEvents, games, players, seasonRoster, seasons, teams } from '../db/schema.ts';
+import { gameEvents, games, lines, players, seasonRoster, seasons, teams } from '../db/schema.ts';
 import { HttpError, requireRole } from '../auth.ts';
 
 const tags = ['seasons'];
@@ -33,6 +33,20 @@ function checkSeason(division: Division, s: { startsOn: string; endsOn?: string 
     throw new HttpError(400, 'gender ratio rules are for mixed teams');
   }
 }
+
+export async function requireTeamPlayers(teamId: string, ids: (string | undefined)[]) {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!wanted.length) return;
+  const own = await db.select({ id: players.id }).from(players).where(and(eq(players.teamId, teamId), inArray(players.id, wanted)));
+  if (own.length !== wanted.length) throw new HttpError(404, 'player not found on this team');
+}
+
+const linesOf = (seasonId: string) =>
+  db
+    .select({ id: lines.id, name: lines.name, kind: lines.kind, playerIds: lines.playerIds })
+    .from(lines)
+    .where(eq(lines.seasonId, seasonId))
+    .orderBy(lines.kind, lines.name);
 
 const rosterOf = (seasonId: string) =>
   db
@@ -95,13 +109,7 @@ export async function seasonRoutes(app: FastifyInstance) {
   }, async (req) => {
     const current = await loadSeason(req, req.params.id, 'coach');
     const { players: rows } = seasonRosterSet.parse(req.body);
-    if (rows.length) {
-      const own = await db
-        .select({ id: players.id })
-        .from(players)
-        .where(and(eq(players.teamId, current.teamId), inArray(players.id, rows.map((r) => r.playerId))));
-      if (own.length !== rows.length) throw new HttpError(404, 'player not found on this team');
-    }
+    await requireTeamPlayers(current.teamId, rows.map((r) => r.playerId));
     await db.transaction(async (tx) => {
       // Locks the season so two saves can't interleave.
       await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, current.id)).for('update');
@@ -109,5 +117,25 @@ export async function seasonRoutes(app: FastifyInstance) {
       if (rows.length) await tx.insert(seasonRoster).values(rows.map((r) => ({ ...r, seasonId: current.id })));
     });
     return rosterOf(current.id);
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/seasons/:id/lines', {
+    schema: { tags, params: idParam, response: { 200: json(z.array(line), 'output'), 404: json(error) } },
+  }, async (req) => linesOf((await loadSeason(req, req.params.id, 'player')).id));
+
+  // Replaces all of the season's preset lines.
+  app.put<{ Params: { id: string } }>('/v1/seasons/:id/lines', {
+    schema: { tags, params: idParam, body: json(lineSet), response: { 200: json(z.array(line), 'output'), 404: json(error) } },
+  }, async (req) => {
+    const current = await loadSeason(req, req.params.id, 'coach');
+    const { lines: rows } = lineSet.parse(req.body);
+    await requireTeamPlayers(current.teamId, rows.flatMap((r) => r.playerIds));
+    await db.transaction(async (tx) => {
+      // Locks the season so two saves can't interleave.
+      await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, current.id)).for('update');
+      await tx.delete(lines).where(eq(lines.seasonId, current.id));
+      if (rows.length) await tx.insert(lines).values(rows.map((r) => ({ ...r, seasonId: current.id })));
+    });
+    return linesOf(current.id);
   });
 }

@@ -287,3 +287,80 @@ describe('seasons and schedule', () => {
     assert.equal((await patch({ ...rules, gameTo: 15 })).status, 409);
   });
 });
+
+describe('game sync and lines', () => {
+  let team: string;
+  let season: string;
+  let game: string;
+  let ids: string[];
+  const rules = { gameTo: 2, halfAt: 2, playersOnField: 4 };
+
+  const ev = (seq: number, type: string, extra: object = {}) =>
+    ({ id: randomUUID(), gameId: game, seq, type, clientTs: new Date().toISOString(), deviceId: 'phone', ...extra });
+  const send = async (url: string, payload: object, device = 'phone') => {
+    const res = await app.inject({ method: 'POST', url, payload, headers: { 'x-dev-user': u('gcoach'), 'x-device-id': device } });
+    return { status: res.statusCode, body: res.json() };
+  };
+  const upload = (events: object[], removed: string[] = [], device = 'phone') =>
+    send(`/v1/games/${game}/events/batch`, { events, removed }, device);
+  const stored = async () => (await call('gcoach', 'GET', `/v1/games/${game}/events`)).body as { id: string }[];
+  const current = async () => (await call('gcoach', 'GET', `/v1/seasons/${season}/games`)).body[0];
+
+  before(async () => {
+    team = (await call('gcoach', 'POST', '/v1/teams', { name: 'Sync', division: 'open' })).body.id;
+    season = (await call('gcoach', 'POST', `/v1/teams/${team}/seasons`, { name: 's', startsOn: '2026-03-01', rules })).body.id;
+    game = (await call('gcoach', 'POST', `/v1/seasons/${season}/games`, { opponent: 'Sky', startsAt: '2026-04-11T18:30:00Z' })).body.id;
+    ids = [];
+    for (const name of ['a', 'b', 'c', 'd']) ids.push((await call('gcoach', 'POST', `/v1/teams/${team}/players`, { name })).body.id);
+    assert.equal((await send(`/v1/games/${game}/claim`, {})).status, 200);
+  });
+
+  test('uploads are idempotent, ordered, undoable and finalize the game', async () => {
+    const [a, b] = ids as [string, string];
+    const first = [ev(0, 'point_start', { data: { startOn: 'O', line: ids } }), ev(1, 'pickup', { actor: a })];
+    const both = await Promise.all([upload(first), upload(first)]);
+    assert.deepEqual(both.map((r) => r.status), [200, 200]);
+    assert.equal((await stored()).length, 2, 'a retry racing the original stores one copy');
+
+    assert.equal((await upload([ev(1, 'timeout')])).status, 409, 'a reused seq is refused, not silently dropped');
+    assert.equal((await upload([ev(3, 'timeout')])).status, 409, 'a gap is refused');
+    assert.equal((await upload([], [first[0]!.id])).status, 409, 'only the tail can be undone');
+    assert.equal((await upload([ev(2, 'timeout')], [], 'tablet')).status, 409);
+    assert.equal((await upload([{ ...ev(2, 'timeout'), gameId: randomUUID() }])).status, 400);
+    assert.equal((await upload([ev(2, 'pass', { actor: a, receiver: randomUUID() })])).status, 404);
+    assert.equal((await upload([ev(2, 'pull', { actor: a })])).status, 422);
+
+    const goal = ev(3, 'goal', { actor: b });
+    assert.equal((await upload([ev(2, 'pass', { actor: a, receiver: b }), goal])).status, 200);
+    const winner = [
+      ev(4, 'point_start', { data: { line: ids } }),
+      ev(5, 'pull', { actor: a }),
+      ev(6, 'callahan', { actor: b }),
+    ];
+    assert.equal((await upload(winner)).body.state.phase, 'final');
+    assert.deepEqual([(await current()).status, (await current()).finalUs], ['final', 2]);
+
+    const undo = [winner[2]!.id];
+    assert.equal((await upload([], undo)).status, 200);
+    assert.equal((await upload([], undo)).status, 200, 'repeating an undo is harmless');
+    assert.deepEqual([(await current()).status, (await current()).finalUs], ['live', null]);
+    assert.equal((await stored()).length, 6);
+
+    // c and d were only on the line, never on an event.
+    assert.equal((await call('gcoach', 'DELETE', `/v1/players/${ids[3]}`)).body.deleted, 'soft');
+  });
+
+  test('preset lines are replaced as a whole and only take this team’s players', async () => {
+    const put = (playerIds: string[]) => call('gcoach', 'PUT', `/v1/seasons/${season}/lines`, { lines: [{ name: 'O1', kind: 'O', playerIds }] });
+    assert.equal((await put(ids)).status, 200);
+    assert.equal((await put([randomUUID()])).status, 404);
+    const list = await call('gcoach', 'GET', `/v1/seasons/${season}/lines`);
+    assert.deepEqual(list.body.map((l: { name: string; playerIds: string[] }) => [l.name, l.playerIds]), [['O1', ids]]);
+    assert.equal((await call('stranger', 'GET', `/v1/seasons/${season}/lines`)).status, 404);
+
+    const spare = (await call('gcoach', 'POST', `/v1/teams/${team}/players`, { name: 'spare' })).body.id;
+    await put([ids[0]!, spare]);
+    assert.equal((await call('gcoach', 'DELETE', `/v1/players/${spare}`)).body.deleted, 'hard');
+    assert.deepEqual((await call('gcoach', 'GET', `/v1/seasons/${season}/lines`)).body[0].playerIds, [ids[0]]);
+  });
+});
