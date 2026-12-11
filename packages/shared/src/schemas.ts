@@ -17,14 +17,19 @@ export const memberRole = z.enum(ROLES);
 export const memberAdd = z.object({ email: z.email(), role: memberRole });
 export const memberUpdate = z.object({ role: memberRole });
 
-export const playerCreate = z.object({
+// Defaults live on create only: .partial() keeps them, so an update would reset omitted fields.
+const playerFields = z.object({
   name: z.string().trim().min(1).max(80),
   number: z.int().min(0).max(99).optional(),
-  genderMatch: z.enum(GENDER_MATCHES).nullable().default(null),
-  positions: z.array(z.enum(POSITIONS)).default([]),
+  genderMatch: z.enum(GENDER_MATCHES).nullable(),
+  positions: z.array(z.enum(POSITIONS)),
   email: z.email().optional(),
 });
-export const playerUpdate = playerCreate.partial().extend({ active: z.boolean().optional() });
+export const playerCreate = playerFields.extend({
+  genderMatch: playerFields.shape.genderMatch.default(null),
+  positions: playerFields.shape.positions.default([]),
+});
+export const playerUpdate = playerFields.partial().extend({ active: z.boolean().optional() });
 export type PlayerCreate = z.infer<typeof playerCreate>;
 
 const ratioRule = z.discriminatedUnion('kind', [

@@ -1,0 +1,36 @@
+[
+  {
+    "Name": "RateLimit",
+    "Priority": 0,
+    "Action": { "Block": {} },
+    "Statement": { "RateBasedStatement": { "Limit": 2000, "EvaluationWindowSec": 300, "AggregateKeyType": "IP" } },
+    "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "SampledRequestsEnabled": false, "MetricName": "RateLimit" }
+  },
+  {
+    "Name": "IpReputation",
+    "Priority": 1,
+    "OverrideAction": { "None": {} },
+    "Statement": { "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesAmazonIpReputationList" } },
+    "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "SampledRequestsEnabled": false, "MetricName": "IpReputation" }
+  },
+  {
+    "Name": "Common",
+    "Priority": 2,
+    "OverrideAction": { "None": {} },
+    "Statement": {
+      "ManagedRuleGroupStatement": {
+        "VendorName": "AWS",
+        "Name": "AWSManagedRulesCommonRuleSet",
+        "RuleActionOverrides": [{ "Name": "SizeRestrictions_BODY", "ActionToUse": { "Count": {} } }]
+      }
+    },
+    "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "SampledRequestsEnabled": false, "MetricName": "Common" }
+  },
+  {
+    "Name": "KnownBadInputs",
+    "Priority": 3,
+    "OverrideAction": { "None": {} },
+    "Statement": { "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesKnownBadInputsRuleSet" } },
+    "VisibilityConfig": { "CloudWatchMetricsEnabled": true, "SampledRequestsEnabled": false, "MetricName": "KnownBadInputs" }
+  }
+]

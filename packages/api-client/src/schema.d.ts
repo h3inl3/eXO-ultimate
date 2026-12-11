@@ -628,9 +628,7 @@ export interface paths {
           'application/json': {
             name?: string;
             number?: number;
-            /** @default null */
             genderMatch?: ('MMP' | 'FMP') | null;
-            /** @default [] */
             positions?: ('handler' | 'cutter' | 'hybrid')[];
             /** Format: email */
             email?: string;

@@ -54,6 +54,7 @@ export async function playerRoutes(app: FastifyInstance) {
     const existing = await loadPlayer(req.params.id);
     await requireRole(req, existing.teamId, 'coach');
     const body = playerUpdate.parse(req.body);
+    if (Object.keys(body).length === 0) throw new HttpError(400, 'nothing to update');
     const [p] = await db.update(players).set(body).where(eq(players.id, existing.id)).returning();
     return p;
   });

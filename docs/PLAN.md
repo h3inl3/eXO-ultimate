@@ -191,4 +191,4 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 ## 11. TODO
 
-- [ ] **WAF on `api.exoteric.llc` before public launch.** The API's CloudFront distribution has no firewall or rate limit (skipped on 2026-12-06 while in private beta). Attach an AWS WAF web ACL (scope `CLOUDFRONT`, created in us-east-1) with the AWS managed rule groups (Common, Known Bad Inputs, IP reputation) and a per-IP rate-based rule, via `WebACLId` on `ApiDistribution` in `infra/aws.yaml`. Turn on WAF logging too. Cost is about $6–8/month plus $0.60 per million requests.
+- [ ] **WAF on `api.exoteric.llc` before public launch.** Written (`infra/waf.sh`, `infra/waf-rules.json`, `ApiWebAclArn` in `infra/aws.yaml`), not yet run. Run it in count mode first, attach it, review `aws-waf-logs-exo-api` after about a week, then run `infra/waf.sh block`. The web app calls the API from its server, so check the per-IP limit against that traffic before blocking. Cost is about $9/month plus $0.60 per million requests and log storage.
