@@ -12,7 +12,7 @@ const tags = ['players'];
 const teamParam = json(z.object({ teamId: z.uuid() }));
 const INVITE_DAYS = 14;
 
-async function loadPlayer(id: string) {
+export async function loadPlayer(id: string) {
   const [p] = await db.select().from(players).where(eq(players.id, id));
   if (!p) throw new HttpError(404, 'player not found');
   return p;

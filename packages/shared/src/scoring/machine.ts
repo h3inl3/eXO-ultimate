@@ -194,9 +194,8 @@ export function applyEvent(s: ScoringState, e: GameEvent, rules: SeasonRules): S
       return {
         ...s,
         line: s.line.map((p) => (p === out ? incoming : p)),
+        // The throwers stay as they were: whoever threw keeps the assist after leaving.
         holder: swap(s.holder),
-        lastThrower: swap(s.lastThrower),
-        prevThrower: swap(s.prevThrower),
       };
     }
     case 'half':

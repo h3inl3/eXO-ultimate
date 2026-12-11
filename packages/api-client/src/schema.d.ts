@@ -1944,7 +1944,224 @@ export interface paths {
           };
           content: {
             'application/json': {
-              [key: string]: unknown;
+              game: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                seasonId: string;
+                opponent: string;
+                /** Format: date-time */
+                startsAt: string;
+                location: string | null;
+                /** @enum {string} */
+                status: 'scheduled' | 'live' | 'final' | 'cancelled';
+                finalUs: number | null;
+                finalThem: number | null;
+              };
+              stats: {
+                final: {
+                  us: number;
+                  them: number;
+                };
+                players: {
+                  [key: string]: {
+                    /** Format: uuid */
+                    playerId: string;
+                    pointsPlayed: number;
+                    oPoints: number;
+                    dPoints: number;
+                    goals: number;
+                    assists: number;
+                    hockeyAssists: number;
+                    throws: number;
+                    completions: number;
+                    catches: number;
+                    drops: number;
+                    throwaways: number;
+                    stalls: number;
+                    ds: number;
+                    callahans: number;
+                    pulls: number;
+                    pullsOut: number;
+                    plusMinus: number;
+                  };
+                };
+                team: {
+                  holds: number;
+                  holdChances: number;
+                  breaks: number;
+                  breakChances: number;
+                  turnovers: number;
+                  forcedTurnovers: number;
+                };
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/seasons/{id}/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              games: number;
+              players: {
+                [key: string]: {
+                  /** Format: uuid */
+                  playerId: string;
+                  pointsPlayed: number;
+                  oPoints: number;
+                  dPoints: number;
+                  goals: number;
+                  assists: number;
+                  hockeyAssists: number;
+                  throws: number;
+                  completions: number;
+                  catches: number;
+                  drops: number;
+                  throwaways: number;
+                  stalls: number;
+                  ds: number;
+                  callahans: number;
+                  pulls: number;
+                  pullsOut: number;
+                  plusMinus: number;
+                  games: number;
+                };
+              };
+              team: {
+                holds: number;
+                holdChances: number;
+                breaks: number;
+                breakChances: number;
+                turnovers: number;
+                forcedTurnovers: number;
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/players/{id}/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /** Format: uuid */
+              seasonId: string;
+              seasonName: string;
+              line: {
+                /** Format: uuid */
+                playerId: string;
+                pointsPlayed: number;
+                oPoints: number;
+                dPoints: number;
+                goals: number;
+                assists: number;
+                hockeyAssists: number;
+                throws: number;
+                completions: number;
+                catches: number;
+                drops: number;
+                throwaways: number;
+                stalls: number;
+                ds: number;
+                callahans: number;
+                pulls: number;
+                pullsOut: number;
+                plusMinus: number;
+                games: number;
+              };
+            }[];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
             };
           };
         };

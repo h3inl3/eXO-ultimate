@@ -5,6 +5,8 @@
  * Conventions:
  * - A `drop` turns the preceding pass into an incompletion for the thrower
  *   and charges the drop to the receiver.
+ * - After an injury sub, whoever threw keeps the assist or hockey assist; a point
+ *   counts once for a player who leaves and comes back.
  * - plusMinus = goals (incl. callahans) + assists + ds − throwaways − drops − stalls.
  */
 import type { GameEvent, SeasonRules } from '../domain.ts';
@@ -54,34 +56,37 @@ function blank(playerId: string): PlayerLine {
   };
 }
 
+const plusMinus = (pl: PlayerLine) => pl.goals + pl.assists + pl.ds - pl.throwaways - pl.drops - pl.stalls;
+
 export function computeGameStats(events: readonly GameEvent[], rules: SeasonRules): GameStats {
   const players: Record<string, PlayerLine> = {};
   const p = (id: string) => (players[id] ??= blank(id));
   const team: TeamLine = { holds: 0, holdChances: 0, breaks: 0, breakChances: 0, turnovers: 0, forcedTurnovers: 0 };
 
   let s: ScoringState = initialState();
+  // Who already has the current point, so leaving and coming back doesn't count it twice.
+  let played = new Set<string>();
+  const playPoint = (id: string) => {
+    if (played.has(id)) return;
+    played.add(id);
+    const pl = p(id);
+    pl.pointsPlayed++;
+    if (s.startOn === 'O') pl.oPoints++;
+    else pl.dPoints++;
+  };
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
     const before = s;
     s = applyEvent(s, e, rules);
 
     switch (e.type) {
       case 'point_start':
-        for (const id of s.line) {
-          const pl = p(id);
-          pl.pointsPlayed++;
-          if (s.startOn === 'O') pl.oPoints++;
-          else pl.dPoints++;
-        }
+        played = new Set();
+        s.line.forEach(playPoint);
         if (s.startOn === 'O') team.holdChances++;
         else team.breakChances++;
         break;
       case 'injury_sub':
-        if (e.receiver) {
-          const pl = p(e.receiver);
-          pl.pointsPlayed++;
-          if (before.startOn === 'O') pl.oPoints++;
-          else pl.dPoints++;
-        }
+        if (e.receiver) playPoint(e.receiver);
         break;
       case 'pull':
         p(e.actor!).pulls++;
@@ -129,10 +134,32 @@ export function computeGameStats(events: readonly GameEvent[], rules: SeasonRule
     }
   }
 
-  for (const pl of Object.values(players)) {
-    pl.plusMinus = pl.goals + pl.assists + pl.ds - pl.throwaways - pl.drops - pl.stalls;
-  }
+  for (const pl of Object.values(players)) pl.plusMinus = plusMinus(pl);
   return { final: { us: s.us, them: s.them }, players, team };
+}
+
+export interface SeasonStats {
+  games: number;
+  players: Record<string, PlayerLine & { games: number }>;
+  team: TeamLine;
+}
+
+export function sumStats(games: readonly GameStats[]): SeasonStats {
+  const players: SeasonStats['players'] = {};
+  const team: TeamLine = { holds: 0, holdChances: 0, breaks: 0, breakChances: 0, turnovers: 0, forcedTurnovers: 0 };
+  const add = <T extends object>(into: T, from: T) => {
+    for (const [k, v] of Object.entries(from)) if (typeof v === 'number') (into as Record<string, number>)[k]! += v;
+  };
+  for (const g of games) {
+    add(team, g.team);
+    for (const line of Object.values(g.players)) {
+      const total = (players[line.playerId] ??= { ...blank(line.playerId), games: 0 });
+      add<PlayerLine>(total, line);
+      total.games++;
+      total.plusMinus = plusMinus(total);
+    }
+  }
+  return { games: games.length, players, team };
 }
 
 export function completionPct(pl: PlayerLine): number | null {

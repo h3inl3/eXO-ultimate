@@ -350,6 +350,26 @@ describe('game sync and lines', () => {
     assert.equal((await call('gcoach', 'DELETE', `/v1/players/${ids[3]}`)).body.deleted, 'soft');
   });
 
+  test('box score and season totals: any member reads them, outsiders see nothing', async () => {
+    const [a, b] = ids as [string, string];
+    await call('gcoach', 'POST', `/v1/players/${a}/invite`).then((r) => call('gplayer', 'POST', '/v1/invites/accept', { code: r.body.code }));
+
+    const box = await call('gplayer', 'GET', `/v1/games/${game}/summary`);
+    assert.equal(box.status, 200);
+    assert.equal('scorekeeperDevice' in box.body.game, false);
+    assert.equal(box.body.stats.players[b].goals, 1);
+
+    // The upload test left this game live with one goal; it still counts.
+    const totals = (await call('gplayer', 'GET', `/v1/seasons/${season}/stats`)).body;
+    assert.deepEqual([totals.games, totals.players[a].assists, totals.players[b].goals, totals.players[b].games], [1, 1, 1, 1]);
+    const mine = (await call('gplayer', 'GET', `/v1/players/${a}/stats`)).body;
+    assert.deepEqual(mine.map((r: { seasonId: string; line: { assists: number } }) => [r.seasonId, r.line.assists]), [[season, 1]]);
+
+    for (const url of [`/v1/games/${game}/summary`, `/v1/seasons/${season}/stats`, `/v1/players/${a}/stats`]) {
+      assert.equal((await call('stranger', 'GET', url)).status, 404, url);
+    }
+  });
+
   test('preset lines are replaced as a whole and only take this team’s players', async () => {
     const put = (playerIds: string[]) => call('gcoach', 'PUT', `/v1/seasons/${season}/lines`, { lines: [{ name: 'O1', kind: 'O', playerIds }] });
     assert.equal((await put(ids)).status, 200);
