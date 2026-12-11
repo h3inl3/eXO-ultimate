@@ -168,3 +168,15 @@ export function sumStats(games: readonly GameStats[]): SeasonStats {
 export function completionPct(pl: PlayerLine): number | null {
   return pl.throws === 0 ? null : pl.completions / pl.throws;
 }
+
+/** Completion % only ranks from this many throws, so 1-for-1 doesn't lead the table. */
+export const MIN_THROWS_TO_RANK = 10;
+
+export type StatKey = Exclude<keyof PlayerLine, 'playerId'> | 'completionPct';
+
+/** Highest first (so most turnovers lead those columns). Players without a rankable completion % go last. */
+export function rankPlayers<T extends PlayerLine>(lines: readonly T[], by: StatKey): T[] {
+  const value = (l: T) =>
+    by !== 'completionPct' ? l[by] : l.throws >= MIN_THROWS_TO_RANK ? completionPct(l)! : -1;
+  return [...lines].sort((a, b) => value(b) - value(a) || b.pointsPlayed - a.pointsPlayed);
+}
