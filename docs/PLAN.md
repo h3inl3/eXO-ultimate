@@ -191,4 +191,4 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 ## 11. TODO
 
-- [ ] **WAF on `api.exoteric.llc` before public launch.** Written (`infra/waf.sh`, `infra/waf-rules.json`, `ApiWebAclArn` in `infra/aws.yaml`), not yet run. Run it in count mode first, attach it, review `aws-waf-logs-exo-api` after about a week, then run `infra/waf.sh block`. The web app calls the API from its server, so check the per-IP limit against that traffic before blocking. Cost is about $9/month plus $0.60 per million requests and log storage.
+- [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Cost is about $9/month plus $0.60 per million requests and log storage.
