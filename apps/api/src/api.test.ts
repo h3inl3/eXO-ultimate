@@ -146,6 +146,14 @@ describe('player invites', () => {
     assert.equal((await call('icoach', 'GET', `/v1/teams/${team}`)).body.role, 'owner');
   });
 
+  test('a partial player update leaves the other fields alone', async () => {
+    const made = await call('icoach', 'POST', `/v1/teams/${team}/players`, { name: 'Ash', genderMatch: 'FMP', positions: ['handler'] });
+    const res = await call('icoach', 'PATCH', `/v1/players/${made.body.id}`, { active: false });
+    assert.equal(res.body.genderMatch, 'FMP');
+    assert.deepEqual(res.body.positions, ['handler']);
+    assert.equal((await call('icoach', 'PATCH', `/v1/players/${made.body.id}`, {})).status, 400);
+  });
+
   test('removing a member unlinks their roster spot', async () => {
     const pid = await newPlayer('Ria');
     await call('ria', 'POST', '/v1/invites/accept', { code: await invite(pid) });

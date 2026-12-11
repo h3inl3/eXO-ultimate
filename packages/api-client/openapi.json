@@ -955,7 +955,6 @@
                     "maximum": 99
                   },
                   "genderMatch": {
-                    "default": null,
                     "anyOf": [
                       {
                         "type": "string",
@@ -967,7 +966,6 @@
                     ]
                   },
                   "positions": {
-                    "default": [],
                     "type": "array",
                     "items": {
                       "type": "string",
