@@ -1,6 +1,8 @@
 import { Stack, router } from 'expo-router';
-import { Text } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, Text } from 'react-native';
 import { SessionProvider, useSession } from '../src/session';
+import { syncAll } from '../src/sync';
 import { Loading } from '../src/ui';
 import { Welcome } from '../src/Welcome';
 
@@ -24,12 +26,19 @@ const modal = (title: string) => ({
 
 function Gate() {
   const { status, team } = useSession();
+  // Uploads anything scored offline as soon as the app is back, whichever screen it opens on.
+  useEffect(() => {
+    if (status !== 'signedIn') return;
+    void syncAll();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void syncAll());
+    return () => sub.remove();
+  }, [status]);
   if (status === 'loading') return <Loading />;
   if (status === 'signedOut' || !team) return <Welcome />;
   return (
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="score" options={{ title: 'Scoring prototype' }} />
+      <Stack.Screen name="score" options={{ title: 'Scoring' }} />
       <Stack.Screen name="player" options={modal('Player')} />
       <Stack.Screen name="season" options={modal('Season')} />
       <Stack.Screen name="game" options={modal('Game')} />

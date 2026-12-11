@@ -9,7 +9,7 @@ See [docs/PLAN.md](docs/PLAN.md) for the full implementation plan.
 |------|------|
 | `apps/api` | Fastify + Drizzle + PostgreSQL. The common backend (`/v1` REST) |
 | `apps/web` | Next.js web app |
-| `apps/mobile` | Expo / React Native app (iOS + Android). Includes the scoring prototype at `/score` |
+| `apps/mobile` | Expo / React Native app (iOS + Android). Offline-capable game scoring |
 | `packages/shared` | Domain types, Zod schemas, scoring state machine, stat engine, play-diagram model |
 | `packages/api-client` | Typed API client generated from the API's OpenAPI spec |
 | `infra` | docker-compose for local Postgres + Redis |
@@ -47,8 +47,8 @@ Everything runs in one AWS project in **us-east-2** (CLI profile `exo-ultimate`)
 
 The API Dockerfile still works for running the API in a container locally.
 
-## Try the scoring prototype
+## Score a game
 
-Run `pnpm --filter @exo/mobile dev` and open the app in Expo Go or a simulator. Tap **Try the scoring prototype**.
+On mobile, open **Games** and tap **Score** (owners, coaches and stat keepers). Open the Games tab once with signal first; after that scoring works offline and uploads when it can. It uses the same state machine the API uses to validate uploaded games.
 
-It runs entirely on-device and uses the same state machine the API uses to validate uploaded games.
+`expo-sqlite` and `expo-haptics` are native modules, so a development build made before they were added has to be rebuilt (`eas build --profile development`).

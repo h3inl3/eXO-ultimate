@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createApiClient } from '@exo/api-client';
+import { forget, load, save } from './store';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -41,10 +42,13 @@ async function getToken(): Promise<string | null> {
       const res = await AuthSession.refreshAsync({ clientId: CLIENT_ID, refreshToken }, discovery);
       access = { token: res.accessToken, expires: Date.now() + (res.expiresIn ?? 3600) * 1000 };
       return access.token;
-    } catch {
-      await SecureStore.deleteItemAsync(KEY.refresh); // revoked or expired
-      access = null;
-      onSignedOut();
+    } catch (e) {
+      // Only when Cognito itself says no. No signal must not sign anyone out.
+      if (e instanceof AuthSession.TokenError) {
+        await SecureStore.deleteItemAsync(KEY.refresh); // revoked or expired
+        access = null;
+        onSignedOut();
+      }
       return null;
     }
   })().finally(() => (refreshing = null));
@@ -81,17 +85,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const reload = useCallback(async () => {
-    const [m, t, saved] = await Promise.all([api.GET('/v1/me'), api.GET('/v1/teams'), SecureStore.getItemAsync(KEY.team)]);
-    if (!m.data || !t.data) return setStatus('signedOut');
-    setMe(m.data);
-    setTeams(t.data);
+    const saved = await SecureStore.getItemAsync(KEY.team);
+    const fresh = await Promise.all([api.GET('/v1/me'), api.GET('/v1/teams')]).then(
+      ([m, t]) => (m.data && t.data ? { me: m.data, teams: t.data } : null),
+      () => null,
+    );
+    if (fresh) save('profile', fresh);
+    // With no signal, carry on as the last signed-in user.
+    const profile = fresh ?? load<{ me: Me; teams: Team[] }>('profile');
+    if (!profile) return setStatus('signedOut');
+    setMe(profile.me);
+    setTeams(profile.teams);
     setTeamId((cur) => cur ?? saved);
     setStatus('signedIn');
   }, []);
 
   useEffect(() => {
-    onSignedOut = () => setStatus('signedOut');
-    getToken().then((tok) => (tok ? reload() : setStatus('signedOut')));
+    onSignedOut = () => {
+      forget('profile');
+      setStatus('signedOut');
+    };
+    SecureStore.getItemAsync(KEY.refresh).then((tok) => (tok ? reload() : setStatus('signedOut')));
   }, [reload]);
 
   const signIn = useCallback(async () => {
@@ -118,6 +132,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (refreshToken) await AuthSession.revokeAsync({ clientId: CLIENT_ID, token: refreshToken }, discovery).catch(() => {});
     await Promise.all([SecureStore.deleteItemAsync(KEY.refresh), SecureStore.deleteItemAsync(KEY.team)]);
     access = null;
+    // Game logs stay: they may hold events that haven't uploaded yet.
+    forget('profile');
     setMe(null);
     setTeams([]);
     setTeamId(null);
