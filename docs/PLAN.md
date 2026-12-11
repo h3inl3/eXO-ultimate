@@ -149,8 +149,8 @@ Plays are stored as a vector JSON document with **normalized field coordinates (
 |------|-----------|
 | Teams | `GET/POST /teams`, `GET/PATCH /teams/:id`, `GET/POST/PATCH/DELETE /teams/:id/members` |
 | Roster | `GET/POST /teams/:id/players`, `PATCH/DELETE /players/:id`, `POST /players/:id/invite`, `POST /invites/:code/accept` |
-| Seasons | `GET/POST /teams/:id/seasons`, `PATCH /seasons/:id`, `/seasons/:id/roster`, `/seasons/:id/lines` |
-| Games | `GET/POST /seasons/:id/games`, `PATCH /games/:id`, `POST /games/:id/claim`, `POST /games/:id/events/batch`, `GET /games/:id/events`, `GET /games/:id/stream`, `GET /games/:id/summary` |
+| Seasons | `GET/POST /teams/:id/seasons`, `PATCH /seasons/:id`, `GET/PUT /seasons/:id/roster`, `/seasons/:id/lines` |
+| Games | `GET/POST /seasons/:id/games`, `POST /seasons/:id/games/import`, `PATCH/DELETE /games/:id`, `POST /games/:id/claim`, `POST /games/:id/events/batch`, `GET /games/:id/events`, `GET /games/:id/stream`, `GET /games/:id/summary` |
 | Stats | `GET /seasons/:id/stats`, `GET /players/:id/stats` |
 | Plays | `GET/POST /teams/:id/plays`, `GET/PATCH/DELETE /plays/:id` |
 

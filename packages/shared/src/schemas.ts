@@ -43,11 +43,28 @@ export const seasonRules = z.object({
   ratioRule: ratioRule.default({ kind: 'none' }),
 });
 
+const seasonName = z.string().trim().min(1).max(80);
+
 export const seasonCreate = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: seasonName,
   startsOn: z.iso.date(),
   endsOn: z.iso.date().optional(),
   rules: seasonRules.default(seasonRules.parse({})),
+});
+// Not seasonCreate.partial(): that keeps the defaults, so omitting `rules` would reset them.
+/** `rules`, when sent, replaces the whole object. */
+export const seasonUpdate = z.object({
+  name: seasonName.optional(),
+  startsOn: z.iso.date().optional(),
+  endsOn: z.iso.date().nullable().optional(),
+  rules: seasonRules.optional(),
+});
+
+export const seasonRosterSet = z.object({
+  players: z
+    .array(z.object({ playerId: id, jerseyNumber: z.int().min(0).max(99).nullable().default(null) }))
+    .max(100)
+    .refine((rows) => new Set(rows.map((r) => r.playerId)).size === rows.length, 'a player is listed twice'),
 });
 
 export const gameCreate = z.object({
@@ -55,6 +72,13 @@ export const gameCreate = z.object({
   startsAt: z.iso.datetime({ offset: true }),
   location: z.string().max(200).optional(),
 });
+export type GameCreate = z.infer<typeof gameCreate>;
+/** `live` and `final` are set only by scoring, never by an edit. */
+export const gameUpdate = gameCreate.partial().extend({
+  location: z.string().max(200).nullable().optional(),
+  status: z.enum(['scheduled', 'cancelled']).optional(),
+});
+export const gameImport = z.object({ games: z.array(gameCreate).min(1).max(200) });
 
 export const gameEvent = z.object({
   id,
@@ -106,4 +130,24 @@ export const me = z.object({ id, email: z.string(), name: z.string().nullable() 
 export const invite = z.object({ code: z.string(), expiresAt: z.iso.datetime({ offset: true }) });
 export const inviteAccept = z.object({ code: z.string().trim().min(1).max(64) });
 export const inviteAccepted = z.object({ teamId: id, playerId: id });
+export const season = z.object({
+  id,
+  teamId: id,
+  name: z.string(),
+  startsOn: z.iso.date(),
+  endsOn: z.iso.date().nullable(),
+  rules: seasonRules,
+});
+export const seasonRosterEntry = z.object({ playerId: id, jerseyNumber: z.int().nullable() });
+export const game = z.object({
+  id,
+  seasonId: id,
+  opponent: z.string(),
+  startsAt: z.iso.datetime({ offset: true }),
+  location: z.string().nullable(),
+  status: z.enum(['scheduled', 'live', 'final', 'cancelled']),
+  finalUs: z.int().nullable(),
+  finalThem: z.int().nullable(),
+});
+export const gameImported = z.object({ created: z.int(), skipped: z.int() });
 export const error = z.object({ error: z.string() });
