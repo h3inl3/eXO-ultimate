@@ -12,14 +12,14 @@ process.env.COGNITO_DOMAIN = 'https://auth.example.test';
 const { buildApp } = await import('./app.ts');
 const { cognito } = await import('./auth.ts');
 const { db, sql } = await import('./db/client.ts');
-const { users } = await import('./db/schema.ts');
+const { gameEvents, users } = await import('./db/schema.ts');
 const { migrateWithLock } = await import('./db/migrate.ts');
 
 const app = buildApp();
 const run = randomUUID().slice(0, 8); // unique names, so reruns never collide with old rows
 const u = (name: string) => `${name}-${run}`;
 
-async function call(user: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: object) {
+async function call(user: string | null, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: object) {
   const res = await app.inject({ method, url, payload: body, headers: user ? { 'x-dev-user': u(user) } : {} });
   return { status: res.statusCode, body: res.body ? res.json() : undefined };
 }
@@ -209,5 +209,73 @@ describe('cognito tokens', () => {
     userInfo({ sub: randomUUID(), email: 'x@example.com', email_verified: true });
     assert.equal((await get(token(c3))).statusCode, 401, 'userInfo for a different subject');
     mock.restoreAll();
+  });
+});
+
+describe('seasons and schedule', () => {
+  let team: string;
+  let season: string;
+  const startsAt = '2026-04-11T18:30:00.000Z';
+  const abba = { gameTo: 13, halfAt: 7, ratioRule: { kind: 'abba', first: 'FMP' } };
+
+  before(async () => {
+    team = (await call('scoach', 'POST', '/v1/teams', { name: 'Layouts', division: 'mixed' })).body.id;
+    const res = await call('scoach', 'POST', `/v1/teams/${team}/seasons`, { name: 'Spring', startsOn: '2026-03-01', rules: abba });
+    assert.equal(res.status, 201);
+    season = res.body.id;
+    const code = (await call('scoach', 'POST', `/v1/players/${(await call('scoach', 'POST', `/v1/teams/${team}/players`, { name: 'Pat' })).body.id}/invite`)).body.code;
+    await call('splayer', 'POST', '/v1/invites/accept', { code });
+  });
+
+  test('players read, only coaches write, strangers see nothing', async () => {
+    assert.equal((await call('splayer', 'GET', `/v1/teams/${team}/seasons`)).body.length, 1);
+    assert.equal((await call('splayer', 'PATCH', `/v1/seasons/${season}`, { name: 'x' })).status, 403);
+    assert.equal((await call('splayer', 'POST', `/v1/seasons/${season}/games`, { opponent: 'x', startsAt })).status, 403);
+    assert.equal((await call('stranger', 'GET', `/v1/seasons/${season}/games`)).status, 404);
+  });
+
+  test('season rules: kept on partial edits, validated, ratio only for mixed', async () => {
+    const renamed = await call('scoach', 'PATCH', `/v1/seasons/${season}`, { name: 'Spring League' });
+    assert.equal(renamed.body.rules.gameTo, 13);
+    assert.equal(renamed.body.rules.ratioRule.kind, 'abba');
+    assert.equal((await call('scoach', 'PATCH', `/v1/seasons/${season}`, { endsOn: '2026-01-01' })).status, 400);
+    const open = (await call('scoach', 'POST', '/v1/teams', { name: 'Opens', division: 'open' })).body.id;
+    assert.equal((await call('scoach', 'POST', `/v1/teams/${open}/seasons`, { name: 's', startsOn: '2026-03-01', rules: abba })).status, 400);
+  });
+
+  test('season roster is replaced as a whole and only takes this team’s players', async () => {
+    const [pat] = (await call('scoach', 'GET', `/v1/teams/${team}/players`)).body;
+    const put = (playerId: string) => call('scoach', 'PUT', `/v1/seasons/${season}/roster`, { players: [{ playerId, jerseyNumber: 7 }] });
+    assert.deepEqual((await put(pat.id)).body, [{ playerId: pat.id, jerseyNumber: 7 }]);
+    const other = (await call('stranger', 'POST', '/v1/teams', { name: 'Them', division: 'mixed' })).body.id;
+    const theirs = (await call('stranger', 'POST', `/v1/teams/${other}/players`, { name: 'Not ours' })).body.id;
+    assert.equal((await put(theirs)).status, 404);
+    assert.deepEqual((await call('splayer', 'GET', `/v1/seasons/${season}/roster`)).body, [{ playerId: pat.id, jerseyNumber: 7 }]);
+    assert.deepEqual((await call('scoach', 'PUT', `/v1/seasons/${season}/roster`, { players: [] })).body, []);
+  });
+
+  test('schedule: import skips duplicates, scored games are protected and lock the rules', async () => {
+    const games = [{ opponent: 'Sky', startsAt }, { opponent: 'sky', startsAt }, { opponent: 'Riptide', startsAt }];
+    const load = () => call('scoach', 'POST', `/v1/seasons/${season}/games/import`, { games });
+    assert.deepEqual((await load()).body, { created: 2, skipped: 1 });
+    assert.deepEqual((await load()).body, { created: 0, skipped: 3 });
+
+    const [first, second] = (await call('splayer', 'GET', `/v1/seasons/${season}/games`)).body;
+    assert.equal('scorekeeperDevice' in first, false);
+    assert.equal((await call('scoach', 'PATCH', `/v1/games/${first.id}`, { status: 'final' })).status, 400);
+    assert.equal((await call('scoach', 'PATCH', `/v1/games/${first.id}`, { location: 'Field 3' })).body.location, 'Field 3');
+    await call('scoach', 'PATCH', `/v1/games/${second.id}`, { status: 'cancelled' });
+    const claim = await app.inject({
+      method: 'POST', url: `/v1/games/${second.id}/claim`, payload: {}, headers: { 'x-dev-user': u('scoach'), 'x-device-id': 'd' },
+    });
+    assert.equal(claim.statusCode, 409, 'a cancelled game cannot be claimed');
+    assert.equal((await call('scoach', 'DELETE', `/v1/games/${second.id}`)).status, 204);
+
+    await db.insert(gameEvents).values({ id: randomUUID(), gameId: first.id, seq: 0, type: 'timeout', clientTs: new Date(), deviceId: 'd' });
+    assert.equal((await call('scoach', 'DELETE', `/v1/games/${first.id}`)).status, 409);
+    const rules = (await call('scoach', 'GET', `/v1/teams/${team}/seasons`)).body[0].rules;
+    const patch = (r: object) => call('scoach', 'PATCH', `/v1/seasons/${season}`, { name: 'Spring', rules: r });
+    assert.equal((await patch(rules)).status, 200, 'unchanged rules are fine');
+    assert.equal((await patch({ ...rules, gameTo: 15 })).status, 409);
   });
 });

@@ -1,11 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, getTableColumns } from 'drizzle-orm';
 import { z } from 'zod';
-import { computeGameStats, error, eventBatch, gameEvent, replay, type GameEvent, type SeasonRules } from '@exo/shared';
+import {
+  computeGameStats, error, eventBatch, game, gameCreate, gameEvent, gameImport, gameImported, gameUpdate, replay,
+  type GameCreate, type GameEvent, type SeasonRules,
+} from '@exo/shared';
 import { idParam, json } from '../openapi.ts';
 import { db } from '../db/client.ts';
 import { gameEvents, games, seasons } from '../db/schema.ts';
 import { HttpError, requireRole } from '../auth.ts';
+import { loadSeason } from './seasons.ts';
 
 async function loadGame(id: string) {
   const [row] = await db
@@ -38,12 +42,81 @@ function deviceId(req: FastifyRequest): string {
   return d;
 }
 
+// Everything but the scorekeeper's device id, which only the claim needs.
+const { scorekeeperDevice: _, ratioOverride: __, createdAt: ___, ...publicGame } = getTableColumns(games);
+const toRow = (seasonId: string, g: GameCreate) => ({ ...g, seasonId, startsAt: new Date(g.startsAt) });
+
 const tags = ['games'];
 const deviceHeader = json(z.object({ 'x-device-id': z.string().min(1) }));
 // shortcut: batch `state` and summary bodies are untyped in the spec; add schemas when clients consume them (Phase 3/4).
 const anyObject = { type: 'object', additionalProperties: true };
 
 export async function gameRoutes(app: FastifyInstance) {
+  app.get<{ Params: { id: string } }>('/v1/seasons/:id/games', {
+    schema: { tags, params: idParam, response: { 200: json(z.array(game), 'output'), 404: json(error) } },
+  }, async (req) => {
+    const season = await loadSeason(req, req.params.id, 'player');
+    return db.select(publicGame).from(games).where(eq(games.seasonId, season.id)).orderBy(asc(games.startsAt));
+  });
+
+  app.post<{ Params: { id: string } }>('/v1/seasons/:id/games', {
+    schema: { tags, params: idParam, body: json(gameCreate), response: { 201: json(game, 'output'), 404: json(error) } },
+  }, async (req, reply) => {
+    const season = await loadSeason(req, req.params.id, 'coach');
+    const [g] = await db.insert(games).values(toRow(season.id, gameCreate.parse(req.body))).returning(publicGame);
+    return reply.code(201).send(g);
+  });
+
+  // Games already on the schedule (same opponent and time) are skipped, so re-importing a file is safe.
+  app.post<{ Params: { id: string } }>('/v1/seasons/:id/games/import', {
+    schema: { tags, params: idParam, body: json(gameImport), response: { 200: json(gameImported, 'output'), 404: json(error) } },
+  }, async (req) => {
+    const season = await loadSeason(req, req.params.id, 'coach');
+    const body = gameImport.parse(req.body);
+    const key = (opponent: string, at: Date) => `${at.getTime()} ${opponent.toLowerCase()}`;
+    return db.transaction(async (tx) => {
+      // Locks the season so a double submit can't import the file twice.
+      await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, season.id)).for('update');
+      const existing = await tx.select(publicGame).from(games).where(eq(games.seasonId, season.id));
+      const seen = new Set(existing.map((g) => key(g.opponent, g.startsAt)));
+      const fresh = body.games.map((g) => toRow(season.id, g)).filter((g) => {
+        const k = key(g.opponent, g.startsAt);
+        return !seen.has(k) && !!seen.add(k);
+      });
+      if (fresh.length) await tx.insert(games).values(fresh);
+      return { created: fresh.length, skipped: body.games.length - fresh.length };
+    });
+  });
+
+  app.patch<{ Params: { id: string } }>('/v1/games/:id', {
+    schema: { tags, params: idParam, body: json(gameUpdate), response: { 200: json(game, 'output'), 404: json(error), 409: json(error) } },
+  }, async (req) => {
+    const { game: current, teamId } = await loadGame(req.params.id);
+    await requireRole(req, teamId, 'coach');
+    const { startsAt, ...body } = gameUpdate.parse(req.body);
+    const changes = { ...body, ...(startsAt && { startsAt: new Date(startsAt) }) };
+    if (Object.keys(changes).length === 0) throw new HttpError(400, 'nothing to update');
+    if (changes.status && current.status !== 'scheduled' && current.status !== 'cancelled') {
+      throw new HttpError(409, `the game is ${current.status}`);
+    }
+    const [g] = await db.update(games).set(changes).where(eq(games.id, current.id)).returning(publicGame);
+    return g;
+  });
+
+  // Only games nobody has scored: deleting would take the events and stats with it.
+  app.delete<{ Params: { id: string } }>('/v1/games/:id', {
+    schema: { tags, params: idParam, response: { 204: { type: 'null' }, 404: json(error), 409: json(error) } },
+  }, async (req, reply) => {
+    const { game: current, teamId } = await loadGame(req.params.id);
+    await requireRole(req, teamId, 'coach');
+    const events = await loadEvents(current.id);
+    if (events.length || current.status === 'live' || current.status === 'final') {
+      throw new HttpError(409, 'the game has been scored; cancel it instead of deleting');
+    }
+    await db.delete(games).where(eq(games.id, current.id));
+    return reply.code(204).send();
+  });
+
   // Single-scorekeeper claim. `force` lets a coach take over from a lost/dead device.
   app.post<{ Params: { id: string }; Body: { force?: boolean } }>('/v1/games/:id/claim', {
     schema: {
@@ -56,12 +129,13 @@ export async function gameRoutes(app: FastifyInstance) {
   }, async (req) => {
     const { game, teamId } = await loadGame(req.params.id);
     const role = await requireRole(req, teamId, 'stat_keeper');
+    if (game.status === 'cancelled') throw new HttpError(409, 'the game is cancelled');
     const device = deviceId(req);
     const takeover = req.body?.force === true && (role === 'coach' || role === 'owner');
     if (game.scorekeeperDevice && game.scorekeeperDevice !== device && !takeover) {
       throw new HttpError(409, 'game is claimed by another device');
     }
-    await db.update(games).set({ scorekeeperDevice: device, status: 'live' }).where(eq(games.id, game.id));
+    await db.update(games).set({ scorekeeperDevice: device, status: game.status === 'final' ? 'final' : 'live' }).where(eq(games.id, game.id));
     return { claimed: true, deviceId: device };
   });
 
