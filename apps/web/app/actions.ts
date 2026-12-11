@@ -2,6 +2,7 @@
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import type { GameCreate, SeasonRules } from '@exo/shared';
 import { COOKIE, api, config } from '../lib/session';
 
 /** What a form shows after submitting. */
@@ -108,4 +109,88 @@ export async function removeMember(_: Result, f: FormData): Promise<Result> {
     params: { path: { id: str(f, 'teamId'), userId: str(f, 'userId') } },
   });
   return done(res, 'Removed.');
+}
+
+/** The season's rules from the form. The ratio field only exists for mixed teams. */
+function rules(f: FormData): SeasonRules {
+  const num = (k: string) => (opt(f, k) === undefined ? undefined : Number(str(f, k)));
+  const [kind = 'none', first] = str(f, 'ratio').split(':');
+  return {
+    gameTo: num('gameTo')!,
+    halfAt: num('halfAt')!,
+    timeoutsPerHalf: num('timeoutsPerHalf')!,
+    playersOnField: num('playersOnField')!,
+    softCapMinutes: num('softCapMinutes'),
+    hardCapMinutes: num('hardCapMinutes'),
+    ratioRule: (kind === 'abba' ? { kind, first } : { kind: kind || 'none' }) as SeasonRules['ratioRule'],
+  };
+}
+
+export async function createSeason(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).POST('/v1/teams/{teamId}/seasons', {
+    params: { path: { teamId: str(f, 'teamId') } },
+    body: { name: str(f, 'name'), startsOn: str(f, 'startsOn'), endsOn: opt(f, 'endsOn'), rules: rules(f) },
+  });
+  if (!res.data) return done(res);
+  revalidatePath('/', 'layout');
+  redirect(`/games?season=${res.data.id}`);
+}
+
+export async function updateSeason(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).PATCH('/v1/seasons/{id}', {
+    params: { path: { id: str(f, 'id') } },
+    body: { name: str(f, 'name'), startsOn: str(f, 'startsOn'), endsOn: opt(f, 'endsOn') ?? null, rules: rules(f) },
+  });
+  return done(res, 'Saved.');
+}
+
+export async function setSeasonRoster(_: Result, f: FormData): Promise<Result> {
+  const players = f.getAll('playerId').map(String).map((playerId) => {
+    const n = opt(f, `jersey:${playerId}`);
+    return { playerId, jerseyNumber: n === undefined ? null : Number(n) };
+  });
+  const res = await (await client()).PUT('/v1/seasons/{id}/roster', {
+    params: { path: { id: str(f, 'seasonId') } },
+    body: { players },
+  });
+  return done(res, `Saved ${players.length} ${players.length === 1 ? 'player' : 'players'}.`);
+}
+
+export async function addGame(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).POST('/v1/seasons/{id}/games', {
+    params: { path: { id: str(f, 'seasonId') } },
+    body: { opponent: str(f, 'opponent'), startsAt: str(f, 'startsAt'), location: opt(f, 'location') },
+  });
+  return done(res, `Added the game against ${str(f, 'opponent')}.`);
+}
+
+export async function updateGame(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).PATCH('/v1/games/{id}', {
+    params: { path: { id: str(f, 'id') } },
+    body: { opponent: str(f, 'opponent'), startsAt: str(f, 'startsAt'), location: opt(f, 'location') ?? null },
+  });
+  return done(res, 'Saved.');
+}
+
+export async function setGameStatus(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).PATCH('/v1/games/{id}', {
+    params: { path: { id: str(f, 'id') } },
+    body: { status: str(f, 'status') as 'scheduled' | 'cancelled' },
+  });
+  return done(res);
+}
+
+export async function deleteGame(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).DELETE('/v1/games/{id}', { params: { path: { id: str(f, 'id') } } });
+  return done(res);
+}
+
+export async function importGames(seasonId: string, games: GameCreate[]): Promise<Result> {
+  const res = await (await client()).POST('/v1/seasons/{id}/games/import', {
+    params: { path: { id: seasonId } },
+    body: { games },
+  });
+  if (!res.data) return done(res);
+  const { created, skipped } = res.data;
+  return done(res, `Added ${created} ${created === 1 ? 'game' : 'games'}${skipped ? `, skipped ${skipped} already on the schedule` : ''}.`);
 }

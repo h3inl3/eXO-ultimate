@@ -39,8 +39,8 @@ const ICONS: Record<(typeof NAV)[number], string> = {
   Stats: 'M5 20V10M12 20V4M19 20v-7',
 };
 
-// shortcut: Games, Playbook and Stats pages don't exist yet; add them here as they land.
-const HREF: Partial<Record<(typeof NAV)[number], string>> = { Home: '/', Roster: '/roster' };
+// shortcut: Playbook and Stats pages don't exist yet; add them here as they land.
+const HREF: Partial<Record<(typeof NAV)[number], string>> = { Home: '/', Roster: '/roster', Games: '/games' };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const s = await session();
