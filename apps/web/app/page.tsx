@@ -64,17 +64,20 @@ export default async function Home() {
           >
             Roster
           </a>
-          <button
+          <a
+            href="/games"
             style={{
               ...btn,
-              border: 0,
+              display: 'flex',
+              alignItems: 'center',
               background: 'var(--orange)',
               color: ON_ORANGE,
               fontWeight: 700,
+              textDecoration: 'none',
             }}
           >
             New game
-          </button>
+          </a>
         </div>
       </header>
 
@@ -156,7 +159,7 @@ export default async function Home() {
             }}
           >
             <h2 style={{ margin: 0, fontSize: 20 }}>Schedule</h2>
-            <a href="#" style={{ fontSize: 14, fontWeight: 600 }}>
+            <a href="/games" style={{ fontSize: 14, fontWeight: 600 }}>
               See all
             </a>
           </div>
