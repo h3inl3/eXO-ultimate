@@ -33,4 +33,10 @@ export type SeasonData = {
   lines: Get<'/v1/seasons/{id}/lines'>;
 };
 
+export type SeasonStats = Get<'/v1/seasons/{id}/stats'>;
+export type BoxScore = Get<'/v1/games/{id}/summary'>;
+/** What the Stats tab and box score save for reading with no signal. */
+export type StatsData = { stats: SeasonStats; players: SeasonData['players'] };
+export type BoxData = { box: BoxScore; players: SeasonData['players'] };
+
 export const cachedSeason = (seasonId: string) => load<SeasonData>(`season:${seasonId}`);

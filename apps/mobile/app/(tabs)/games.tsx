@@ -112,6 +112,8 @@ export default function Games() {
                 </View>
               );
               const waiting = !!nextBatch(readLog(g.id));
+              const canScore = scorer && g.status !== 'cancelled';
+              const hasBox = g.status === 'live' || g.status === 'final';
               return (
                 <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
                   {staff ? (
@@ -121,12 +123,17 @@ export default function Games() {
                   ) : (
                     <View style={{ flex: 1 }}>{content}</View>
                   )}
-                  {scorer && g.status !== 'cancelled' && (
-                    <View style={{ paddingRight: 12, alignItems: 'center' }}>
-                      <Button
-                        label={g.status === 'scheduled' ? 'Score' : g.status === 'live' ? 'Resume' : 'Fix'}
-                        onPress={open({ pathname: '/score', params: { seasonId: season.id, gameId: g.id } })}
-                      />
+                  {(canScore || hasBox) && (
+                    <View style={{ paddingRight: 12, paddingVertical: 8, alignItems: 'stretch', gap: 6 }}>
+                      {hasBox && (
+                        <Button label="Box score" onPress={open({ pathname: '/box', params: { gameId: g.id } })} />
+                      )}
+                      {canScore && (
+                        <Button
+                          label={g.status === 'scheduled' ? 'Score' : g.status === 'live' ? 'Resume' : 'Fix'}
+                          onPress={open({ pathname: '/score', params: { seasonId: season.id, gameId: g.id } })}
+                        />
+                      )}
                       {waiting && <Text style={{ color: t.muted, fontSize: 11 }}>Not uploaded</Text>}
                     </View>
                   )}
