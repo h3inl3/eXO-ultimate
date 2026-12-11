@@ -1261,6 +1261,111 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/seasons/{id}/lines': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D';
+              playerIds: string[];
+              /** Format: uuid */
+              id: string;
+            }[];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            lines: {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D';
+              playerIds: string[];
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D';
+              playerIds: string[];
+              /** Format: uuid */
+              id: string;
+            }[];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/seasons/{id}/games': {
     parameters: {
       query?: never;
@@ -1686,6 +1791,8 @@ export interface paths {
               clientTs: string;
               deviceId: string;
             }[];
+            /** @default [] */
+            removed?: string[];
           };
         };
       };
@@ -1702,6 +1809,17 @@ export interface paths {
               state: {
                 [key: string]: unknown;
               };
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
             };
           };
         };

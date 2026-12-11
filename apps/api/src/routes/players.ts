@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, arrayContains, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { error, invite, inviteAccept, inviteAccepted, player, playerCreate, playerUpdate } from '@exo/shared';
 import { randomBytes } from 'node:crypto';
 import { idParam, json } from '../openapi.ts';
 import { db } from '../db/client.ts';
-import { gameEvents, playerInvites, players, teamMembers } from '../db/schema.ts';
+import { gameEvents, lines, playerInvites, players, teamMembers } from '../db/schema.ts';
 import { HttpError, isStaff, requireRole } from '../auth.ts';
 
 const tags = ['players'];
@@ -72,12 +72,24 @@ export async function playerRoutes(app: FastifyInstance) {
     const [{ n } = { n: 0 }] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(gameEvents)
-      .where(or(eq(gameEvents.actor, existing.id), eq(gameEvents.receiver, existing.id)));
+      .where(or(
+        eq(gameEvents.actor, existing.id),
+        eq(gameEvents.receiver, existing.id),
+        // On a point's line without ever touching the disc still counts as playing it.
+        sql`${gameEvents.data} -> 'line' ? ${existing.id}`,
+      ));
     if (n > 0) {
       await db.update(players).set({ active: false }).where(eq(players.id, existing.id));
       return reply.send({ deleted: 'soft' });
     }
-    await db.delete(players).where(eq(players.id, existing.id));
+    // Lines hold ids in an array (no foreign key), so a leftover id would make the next save fail.
+    await db.transaction(async (tx) => {
+      await tx
+        .update(lines)
+        .set({ playerIds: sql`array_remove(${lines.playerIds}, ${existing.id}::uuid)` })
+        .where(arrayContains(lines.playerIds, [existing.id]));
+      await tx.delete(players).where(eq(players.id, existing.id));
+    });
     return reply.send({ deleted: 'hard' });
   });
 
