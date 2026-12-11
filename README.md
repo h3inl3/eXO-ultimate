@@ -41,6 +41,7 @@ Everything runs in one AWS project in **us-east-2** (CLI profile `exo-ultimate`)
 | App | Where | How |
 |-----|-------|-----|
 | API + DB + Auth | Lambda Web Function + private RDS Postgres 17 + Cognito user pool, stack `exo` from [infra/aws.yaml](infra/aws.yaml) | `apps/api/scripts/package-lambda.sh`, upload `apps/api/dist/function.zip` to the stack's `CodeBucket`, then update the stack with `ApiCodeKey` / `ApiCodeVersion` (the new S3 version id). Migrations run on startup under an advisory lock. The DB password lives in the RDS-managed secret |
+| API firewall | AWS WAF in **us-east-1**, set up by [infra/waf.sh](infra/waf.sh) with [infra/waf-rules.json](infra/waf-rules.json) (a script, because projects deny CloudFormation there) | `infra/waf.sh` counts only; `infra/waf.sh block` enforces. Then update stack `exo` with the printed ARN as `ApiWebAclArn`. Logs: `aws-waf-logs-exo-api` in us-east-1 |
 | Web | Amplify Hosting, built from [amplify.yml](amplify.yml) | Connected to GitHub in the Amplify console with app root `apps/web`; set `NEXT_PUBLIC_API_URL` |
 | Mobile | EAS | `cd apps/mobile && eas init && eas build --profile preview` |
 

@@ -4,6 +4,10 @@ Description: >
   Deploy once with ApiCodeKey empty (creates the bucket and database), upload
   apps/api/dist/function.zip, then update the stack with ApiCodeKey and ApiCodeVersion.
 
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
 Parameters:
   VpcId:
     Type: AWS::EC2::VPC::Id
@@ -39,10 +43,15 @@ Parameters:
     Type: String
     Default: Z0942845TJD3HDD2XNSK
     Description: Route 53 public zone that holds ApiDomainName
+  ApiWebAclArn:
+    Type: String
+    Default: ''
+    Description: ARN printed by infra/waf.sh (web ACL in us-east-1). Empty = no firewall.
 
 Conditions:
   HasCode: !Not [!Equals [!Ref ApiCodeKey, '']]
   HasApiDomain: !And [!Condition HasCode, !Not [!Equals [!Ref ApiCertificateArn, '']]]
+  HasWebAcl: !Not [!Equals [!Ref ApiWebAclArn, '']]
 
 Resources:
   # ---------- Code bucket ----------
@@ -396,6 +405,7 @@ Resources:
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_100
+        WebACLId: !If [HasWebAcl, !Ref ApiWebAclArn, !Ref 'AWS::NoValue']
         ViewerCertificate:
           AcmCertificateArn: !Ref ApiCertificateArn
           SslSupportMethod: sni-only
