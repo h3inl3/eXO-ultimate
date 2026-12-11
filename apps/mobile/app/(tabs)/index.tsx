@@ -30,7 +30,7 @@ export default function Home() {
     ]);
   const actions: Array<[string, Icon, string, string, Href]> = [
     ['Add player', 'person-add-outline', t.chipBlue, t.link, '/roster'],
-    ['New game', 'disc-outline', t.orange, ON_ORANGE, '/score'],
+    ['New game', 'disc-outline', t.orange, ON_ORANGE, '/games'],
     ['Season', 'calendar-outline', t.chipGreen, t.green, '/games'],
     ['New play', 'create-outline', t.surface2, t.text, '/playbook'],
   ];
@@ -119,7 +119,7 @@ export default function Home() {
           </Text>
           <Score name={live.opp} value={live.them} />
         </View>
-        <Link href="/score" asChild>
+        <Link href="/games" asChild>
           <Pressable
             style={{
               height: 52,
