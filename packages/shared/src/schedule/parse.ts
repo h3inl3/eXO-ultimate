@@ -44,6 +44,18 @@ function toDate(y: number, mo: number, d: number, h: number, mi: number, zone?: 
   }
 }
 
+/** A date (YYYY-MM-DD or M/D/YYYY) and time (14:30 or 2:30 PM) in the device's zone; null if unreadable. */
+export function parseLocalDateTime(date: string, time: string): Date | null {
+  const iso = date.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const us = date.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const t = time.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?(?:m\.?)?$/i);
+  const ymd = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : null;
+  if (!ymd || !t) return null;
+  let hour = Number(t[1]);
+  if (t[3]) hour = hour >= 1 && hour <= 12 ? (hour % 12) + (t[3].toLowerCase() === 'p' ? 12 : 0) : 99;
+  return toDate(Number(ymd[0]), Number(ymd[1]), Number(ymd[2]), hour, Number(t[2]));
+}
+
 /** Comma-separated rows with "quoted, fields" and "" escapes. */
 function csvRows(text: string): string[][] {
   const rows: string[][] = [];
@@ -76,13 +88,7 @@ function parseCsv(text: string): ParsedSchedule {
   rows.forEach((row, n) => {
     if (row.every((c) => !c.trim())) return;
     const get = (k: string) => (row[col[k] ?? -1] ?? '').trim();
-    const iso = get('date').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    const us = get('date').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    const t = get('time').match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?(?:m\.?)?$/i);
-    const ymd = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : null;
-    let hour = Number(t?.[1]);
-    if (t?.[3]) hour = hour >= 1 && hour <= 12 ? (hour % 12) + (t[3].toLowerCase() === 'p' ? 12 : 0) : 99;
-    const startsAt = ymd && t ? toDate(Number(ymd[0]), Number(ymd[1]), Number(ymd[2]), hour, Number(t[2])) : null;
+    const startsAt = parseLocalDateTime(get('date'), get('time'));
     add(out, `Row ${n + 2}`, get('opponent'), startsAt, get('location'));
   });
   return out;
