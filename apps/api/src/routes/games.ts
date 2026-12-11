@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { and, asc, eq, getTableColumns, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  computeGameStats, error, eventBatch, game, gameCreate, gameEvent, gameImport, gameImported, gameUpdate, replay,
+  computeGameStats, error, eventBatch, game, gameCreate, gameEvent, gameImport, gameImported, gameSummary, gameUpdate,
+  playerStats, replay, seasonStats, sumStats,
   type GameCreate, type GameEvent, type SeasonRules,
 } from '@exo/shared';
 import { idParam, json } from '../openapi.ts';
@@ -10,6 +11,7 @@ import { db } from '../db/client.ts';
 import { gameEvents, games, seasons } from '../db/schema.ts';
 import { HttpError, requireRole } from '../auth.ts';
 import { loadSeason, requireTeamPlayers } from './seasons.ts';
+import { loadPlayer } from './players.ts';
 
 async function loadGame(id: string) {
   const [row] = await db
@@ -23,7 +25,11 @@ async function loadGame(id: string) {
 
 async function loadEvents(gameId: string, from: Pick<typeof db, 'select'> = db): Promise<GameEvent[]> {
   const rows = await from.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)).orderBy(asc(gameEvents.seq));
-  return rows.map((r) => ({
+  return rows.map(toEvent);
+}
+
+function toEvent(r: typeof gameEvents.$inferSelect): GameEvent {
+  return {
     id: r.id,
     gameId: r.gameId,
     seq: r.seq,
@@ -33,7 +39,23 @@ async function loadEvents(gameId: string, from: Pick<typeof db, 'select'> = db):
     data: r.data ?? undefined,
     clientTs: r.clientTs.toISOString(),
     deviceId: r.deviceId,
-  }));
+  };
+}
+
+/** Totals over every scored game, unfinished ones included. Computed per request, so corrections show at once. */
+async function totals(season: { id: string; rules: SeasonRules }) {
+  const rows = await db
+    .select(getTableColumns(gameEvents))
+    .from(gameEvents)
+    .innerJoin(games, eq(games.id, gameEvents.gameId))
+    .where(and(eq(games.seasonId, season.id), inArray(games.status, ['live', 'final'])))
+    .orderBy(asc(gameEvents.seq));
+  const byGame = new Map<string, GameEvent[]>();
+  for (const r of rows) {
+    if (!byGame.has(r.gameId)) byGame.set(r.gameId, []);
+    byGame.get(r.gameId)!.push(toEvent(r));
+  }
+  return sumStats([...byGame.values()].map((events) => computeGameStats(events, season.rules)));
 }
 
 function deviceId(req: FastifyRequest): string {
@@ -48,7 +70,7 @@ const toRow = (seasonId: string, g: GameCreate) => ({ ...g, seasonId, startsAt: 
 
 const tags = ['games'];
 const deviceHeader = json(z.object({ 'x-device-id': z.string().min(1) }));
-// shortcut: batch `state` and summary bodies are untyped in the spec; add schemas when clients consume them (Phase 3/4).
+// shortcut: the batch `state` body is untyped in the spec; add a schema when a client reads it.
 const anyObject = { type: 'object', additionalProperties: true };
 
 export async function gameRoutes(app: FastifyInstance) {
@@ -199,11 +221,27 @@ export async function gameRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { id: string } }>('/v1/games/:id/summary', {
-    schema: { tags, params: idParam, response: { 200: anyObject } },
+    schema: { tags, params: idParam, response: { 200: json(gameSummary, 'output'), 404: json(error) } },
   }, async (req) => {
-    const { game, teamId, rules } = await loadGame(req.params.id);
+    const { teamId, rules } = await loadGame(req.params.id);
     await requireRole(req, teamId, 'player');
-    const events = await loadEvents(game.id);
-    return { game, stats: computeGameStats(events, rules as SeasonRules) };
+    // publicGame: responses are sent as-is, so the schema above does not strip the scorekeeper's device.
+    const [g] = await db.select(publicGame).from(games).where(eq(games.id, req.params.id));
+    return { game: g, stats: computeGameStats(await loadEvents(req.params.id), rules as SeasonRules) };
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/seasons/:id/stats', {
+    schema: { tags: ['stats'], params: idParam, response: { 200: json(seasonStats, 'output'), 404: json(error) } },
+  }, async (req) => totals(await loadSeason(req, req.params.id, 'player')));
+
+  app.get<{ Params: { id: string } }>('/v1/players/:id/stats', {
+    schema: { tags: ['stats'], params: idParam, response: { 200: json(playerStats, 'output'), 404: json(error) } },
+  }, async (req) => {
+    const player = await loadPlayer(req.params.id);
+    await requireRole(req, player.teamId, 'player');
+    const own = await db.select().from(seasons).where(eq(seasons.teamId, player.teamId)).orderBy(desc(seasons.startsOn));
+    // shortcut: replays every season of the team; narrow to the player's games if teams collect many seasons.
+    const rows = await Promise.all(own.map(async (s) => ({ seasonId: s.id, seasonName: s.name, line: (await totals(s)).players[player.id] })));
+    return rows.filter((r) => r.line);
   });
 }

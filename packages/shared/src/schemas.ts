@@ -163,5 +163,23 @@ export const game = z.object({
   finalUs: z.int().nullable(),
   finalThem: z.int().nullable(),
 });
+const counts = {
+  pointsPlayed: z.int(), oPoints: z.int(), dPoints: z.int(), goals: z.int(), assists: z.int(), hockeyAssists: z.int(),
+  throws: z.int(), completions: z.int(), catches: z.int(), drops: z.int(), throwaways: z.int(), stalls: z.int(), ds: z.int(),
+  callahans: z.int(), pulls: z.int(), pullsOut: z.int(), plusMinus: z.int(),
+};
+export const playerLine = z.object({ playerId: id, ...counts });
+export const teamLine = z.object({
+  holds: z.int(), holdChances: z.int(), breaks: z.int(), breakChances: z.int(), turnovers: z.int(), forcedTurnovers: z.int(),
+});
+/** `players` is keyed by player id. */
+export const gameSummary = z.object({
+  game,
+  stats: z.object({ final: z.object({ us: z.int(), them: z.int() }), players: z.record(z.string(), playerLine), team: teamLine }),
+});
+const seasonLine = playerLine.extend({ games: z.int() });
+export const seasonStats = z.object({ games: z.int(), players: z.record(z.string(), seasonLine), team: teamLine });
+/** One entry per season the player has played in, newest first. */
+export const playerStats = z.array(z.object({ seasonId: id, seasonName: z.string(), line: seasonLine }));
 export const gameImported = z.object({ created: z.int(), skipped: z.int() });
 export const error = z.object({ error: z.string() });
