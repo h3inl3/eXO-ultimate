@@ -7,7 +7,8 @@
  *   and charges the drop to the receiver.
  * - After an injury sub, whoever threw keeps the assist or hockey assist; a point
  *   counts once for a player who leaves and comes back.
- * - plusMinus = goals (incl. callahans) + assists + ds − throwaways − drops − stalls.
+ * - A `callahan` is both a D and a goal, so it is worth +2.
+ * - plusMinus = goals + assists + ds − throwaways − drops − stalls.
  */
 import type { GameEvent, SeasonRules } from '../domain.ts';
 import { applyEvent, initialState, type ScoringState } from '../scoring/machine.ts';
@@ -107,6 +108,8 @@ export function computeGameStats(events: readonly GameEvent[], rules: SeasonRule
       case 'callahan':
         p(e.actor!).callahans++;
         p(e.actor!).goals++;
+        p(e.actor!).ds++;
+        team.forcedTurnovers++;
         if (before.startOn === 'O') team.holds++;
         else team.breaks++;
         break;

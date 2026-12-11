@@ -31,6 +31,16 @@ test('coming back into the same point does not count it twice', () => {
   assert.deepEqual([st.players.a!.pointsPlayed, st.players.h!.pointsPlayed], [1, 1]);
 });
 
+test('a callahan is a D and a goal', () => {
+  const st = computeGameStats(game(
+    ['point_start', { data: { startOn: 'D', line: LINE } }],
+    ['pull', { actor: 'a' }],
+    ['callahan', { actor: 'b' }],
+  ), DEFAULT_RULES);
+  const b = st.players.b!;
+  assert.deepEqual([b.callahans, b.goals, b.ds, b.plusMinus, st.team.forcedTurnovers, st.team.breaks], [1, 1, 1, 2, 1, 1]);
+});
+
 test('season totals add up games and recompute plus/minus', () => {
   const one = computeGameStats(game(start, ['pickup', { actor: 'a' }], ['pass', { actor: 'a', receiver: 'b' }], ['goal', { actor: 'b' }]), DEFAULT_RULES);
   const two = computeGameStats(game(start, ['pickup', { actor: 'a' }], ['throwaway', { actor: 'a' }]), DEFAULT_RULES);
