@@ -30,5 +30,6 @@ export function registerOpenApi(app: FastifyInstance) {
       security: [{ cognito: [] }, { devUser: [] }],
     },
   });
-  app.register(swaggerUi, { routePrefix: '/docs' });
+  // The spec lists every route and shape, so it is only served outside production.
+  if (process.env.NODE_ENV !== 'production') app.register(swaggerUi, { routePrefix: '/docs' });
 }

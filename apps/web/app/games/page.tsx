@@ -232,6 +232,7 @@ function GameRow({ g, staff }: { g: Game; staff: boolean }) {
         </span>
         {g.status === 'final' && <span className="num" style={{ fontSize: 20, fontWeight: 700 }}>{g.finalUs}–{g.finalThem}</span>}
         {g.status !== 'scheduled' && <span style={badge}>{g.status[0]!.toUpperCase() + g.status.slice(1)}</span>}
+        {(g.status === 'live' || g.status === 'final') && <a href={`/games/${g.id}`} aria-label={`Box score against ${g.opponent}`}>Box score</a>}
       </div>
       {staff && (
         <details>

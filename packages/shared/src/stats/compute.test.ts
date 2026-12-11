@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_RULES, type EventType, type GameEvent } from '../domain.ts';
-import { computeGameStats, sumStats } from './compute.ts';
+import { computeGameStats, rankPlayers, sumStats, type PlayerLine } from './compute.ts';
 
 const LINE = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const game = (...list: [EventType, Partial<GameEvent>?][]): GameEvent[] =>
@@ -49,4 +49,16 @@ test('season totals add up games and recompute plus/minus', () => {
   assert.deepEqual([season.games, a.games, a.pointsPlayed, a.assists, a.throwaways, a.plusMinus], [2, 2, 2, 1, 1, 0]);
   assert.deepEqual([season.team.holds, season.team.holdChances, season.team.turnovers], [1, 2, 1]);
   assert.equal(one.players.a!.pointsPlayed, 1, 'summing must not change the inputs');
+});
+
+test('ranking: completion % needs enough throws, ties go to more points played', () => {
+  const line = (playerId: string, o: Partial<PlayerLine>) => ({ playerId, goals: 0, throws: 0, completions: 0, pointsPlayed: 0, ...o }) as PlayerLine;
+  const lines = [
+    line('oneForOne', { throws: 1, completions: 1, goals: 2, pointsPlayed: 1 }),
+    line('steady', { throws: 20, completions: 18, goals: 2, pointsPlayed: 9 }),
+    line('loose', { throws: 10, completions: 5, goals: 3 }),
+  ];
+  const ids = (by: 'goals' | 'completionPct') => rankPlayers(lines, by).map((l) => l.playerId);
+  assert.deepEqual(ids('completionPct'), ['steady', 'loose', 'oneForOne']);
+  assert.deepEqual(ids('goals'), ['loose', 'steady', 'oneForOne']);
 });

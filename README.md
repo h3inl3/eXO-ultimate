@@ -30,7 +30,7 @@ pnpm test                                     # shared engine tests
 pnpm dev                                      # api :4000, web :3000, Expo dev server
 ```
 
-API docs are served at http://localhost:4000/docs. After changing a route, run `pnpm api:generate` to refresh `packages/api-client` (CI fails if it is stale, and likewise for migrations after a schema change).
+API docs are served at http://localhost:4000/docs (not in production). After changing a route, run `pnpm api:generate` to refresh `packages/api-client` (CI fails if it is stale, and likewise for migrations after a schema change).
 
 Auth is Amazon Cognito: the API accepts Cognito access tokens (`Authorization: Bearer …`) and creates a user row on first sight. Locally, with `DEV_AUTH=true`, send `x-dev-user: <any name>` instead to act as that user. API integration tests (`pnpm --filter @exo/api test`) need `pnpm db:up`.
 
