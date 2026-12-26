@@ -27,6 +27,8 @@ The `.dc.html` files here are a snapshot of its artboards, and `canvas.json` is 
 | `chipBlue`  | `#DCEBF8`           | `#123A5C`           | MMP / Mixed chips, avatars                               |
 | `chipGreen` | `#D9F2E7`           | `#0F3B2E`           | FMP / Women chips, avatars                               |
 | `hero`      | `#0B5FA5 → #0B7A55` | `#0B4F8A → #0B6B5A` | Live game card gradient, white text                      |
+| `field`     | `#1F8A5B`           | `#0E4A3A`           | Play diagram field                                       |
+| `endzone`   | `#187349`           | `#0B3A2E`           | Play diagram endzones                                    |
 
 Type: **Space Grotesk** (500–700) for headings, scores and numbers; **Inter** (400–700) for UI and body. Radii: 8 / 12–16 / 20 for cards / round.
 

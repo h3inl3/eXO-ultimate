@@ -2,7 +2,7 @@
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import type { GameCreate, SeasonRules } from '@exo/shared';
+import type { GameCreate, PlayDiagram, SeasonRules } from '@exo/shared';
 import { COOKIE, api, config } from '../lib/session';
 
 /** What a form shows after submitting. */
@@ -193,4 +193,26 @@ export async function importGames(seasonId: string, games: GameCreate[]): Promis
   if (!res.data) return done(res);
   const { created, skipped } = res.data;
   return done(res, `Added ${created} ${created === 1 ? 'game' : 'games'}${skipped ? `, skipped ${skipped} already on the schedule` : ''}.`);
+}
+
+type PlayFields = { name: string; kind: 'O' | 'D' | 'pull' | 'endzone'; tags: string[]; diagram: PlayDiagram };
+export type SavedPlay = { id: string; version: number } | { error: string; conflict?: boolean };
+
+/** Creates a play, or saves over `existing`. Never redirects: the editor still holds the unsaved work. */
+export async function savePlay(teamId: string, play: PlayFields, existing?: { id: string; version: number }): Promise<SavedPlay> {
+  const c = await api();
+  if (!c) return { error: 'You are signed out. Sign in again in another tab, then save.' };
+  const res = existing
+    ? await c.PATCH('/v1/plays/{id}', { params: { path: { id: existing.id } }, body: { ...play, version: existing.version } })
+    : await c.POST('/v1/teams/{teamId}/plays', { params: { path: { teamId } }, body: play });
+  if (!res.data) return { error: done(res)?.error ?? 'Something went wrong.', conflict: [404, 409].includes(res.response.status) };
+  revalidatePath('/playbook');
+  return { id: res.data.id, version: res.data.version };
+}
+
+export async function deletePlay(_: Result, f: FormData): Promise<Result> {
+  const res = await (await client()).DELETE('/v1/plays/{id}', { params: { path: { id: str(f, 'id') } } });
+  if (res.error) return done(res);
+  revalidatePath('/playbook');
+  redirect('/playbook');
 }
