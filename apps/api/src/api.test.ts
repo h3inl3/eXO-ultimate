@@ -384,3 +384,72 @@ describe('game sync and lines', () => {
     assert.deepEqual((await call('gcoach', 'GET', `/v1/seasons/${season}/lines`)).body[0].playerIds, [ids[0]]);
   });
 });
+
+describe('plays', () => {
+  let team: string;
+  const diagram = {
+    field: { orientation: 'vertical', view: 'full' },
+    frames: [{
+      tokens: [{ id: 'o1', side: 'O', label: 'H1', x: 0.5, y: 0.7 }],
+      disc: { x: 0.5, y: 0.7, holder: 'o1' },
+      paths: [{ token: 'o1', kind: 'cut', points: [[0.5, 0.7], [0.2, 0.4]] }],
+    }],
+  };
+  const create = (as: string, body: object = {}) =>
+    call(as, 'POST', `/v1/teams/${team}/plays`, { name: 'Ho stack', kind: 'O', tags: ['ho'], diagram, ...body });
+
+  before(async () => {
+    team = (await call('pcoach', 'POST', '/v1/teams', { name: 'Playmakers', division: 'open' })).body.id;
+    for (const [who, role] of [['pkeeper', 'stat_keeper'], ['pplayer', 'player']] as const) {
+      await meId(who);
+      assert.equal((await call('pcoach', 'POST', `/v1/teams/${team}/members`, { email: `${u(who)}@dev.local`, role })).status, 201);
+    }
+  });
+
+  test('members read, only coaches write, strangers see nothing', async () => {
+    const made = await create('pcoach');
+    assert.equal(made.status, 201);
+    assert.equal(made.body.version, 1);
+    const url = `/v1/plays/${made.body.id}`;
+
+    const list = await call('pplayer', 'GET', `/v1/teams/${team}/plays`);
+    assert.deepEqual(list.body.map((p: { id: string }) => p.id), [made.body.id]);
+    assert.equal('diagram' in list.body[0], false);
+    assert.deepEqual((await call('pplayer', 'GET', url)).body.diagram, diagram);
+
+    for (const who of ['pkeeper', 'pplayer']) {
+      assert.equal((await create(who)).status, 403);
+      assert.equal((await call(who, 'PATCH', url, { name: 'x', version: 1 })).status, 403);
+      assert.equal((await call(who, 'DELETE', url)).status, 403);
+    }
+    assert.equal((await create('stranger')).status, 404);
+    assert.equal((await call('stranger', 'GET', `/v1/teams/${team}/plays`)).status, 404);
+    assert.equal((await call('stranger', 'GET', url)).status, 404);
+    assert.equal((await call('stranger', 'PATCH', url, { name: 'x', version: 1 })).status, 404);
+    assert.equal((await call('stranger', 'DELETE', url)).status, 404);
+
+    assert.equal((await call('pcoach', 'DELETE', url)).status, 204);
+    assert.equal((await call('pcoach', 'GET', url)).status, 404);
+    assert.equal((await create('pcoach', { diagram: { frames: [null] } })).status, 400);
+  });
+
+  test('a partial save keeps the rest; a stale save is refused', async () => {
+    const { id, updatedAt } = (await create('pcoach')).body;
+    const save = (body: object) => call('pcoach', 'PATCH', `/v1/plays/${id}`, body);
+    const renamed = await save({ name: 'Vert stack', version: 1 });
+    assert.equal(renamed.status, 200);
+    assert.deepEqual([renamed.body.name, renamed.body.version, renamed.body.tags, renamed.body.diagram], ['Vert stack', 2, ['ho'], diagram]);
+    assert.ok(renamed.body.updatedAt > updatedAt);
+
+    assert.equal((await save({ name: 'x', version: 1 })).status, 409);
+    assert.equal((await save({ name: 'x' })).status, 400, 'version is required');
+    assert.equal((await save({ version: 2 })).status, 400, 'nothing to update');
+
+    const edited = { ...diagram, frames: [...diagram.frames, { tokens: [], disc: { x: 0.2, y: 0.4 }, paths: [], note: 'Swing' }] };
+    assert.deepEqual((await save({ diagram: edited, version: 2 })).body.diagram, edited);
+    assert.equal((await save({ diagram: { ...diagram, frames: [] }, version: 3 })).status, 400);
+
+    const race = await Promise.all([save({ name: 'a', version: 3 }), save({ name: 'b', version: 3 })]);
+    assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  });
+});

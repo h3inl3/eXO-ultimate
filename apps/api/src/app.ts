@@ -6,6 +6,7 @@ import { teamRoutes } from './routes/teams.ts';
 import { playerRoutes } from './routes/players.ts';
 import { gameRoutes } from './routes/games.ts';
 import { seasonRoutes } from './routes/seasons.ts';
+import { playRoutes } from './routes/plays.ts';
 import { registerOpenApi } from './openapi.ts';
 
 /** Clients below this version get a 426 and show an "update the app" screen. */
@@ -32,5 +33,6 @@ export function buildApp() {
   app.register(playerRoutes);
   app.register(seasonRoutes);
   app.register(gameRoutes);
+  app.register(playRoutes);
   return app;
 }

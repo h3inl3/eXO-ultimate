@@ -193,3 +193,4 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 - [ ] **Field-test the stat-keeper UI at a practice.** Planned before Phase 3, deferred on 2026-12-11 to a later phase. Expect changes to the scoring screen afterwards.
 - [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Cost is about $9/month plus $0.60 per million requests and log storage.
+- [ ] **Generic players in plays.** Later step, after the Phase 5 editors: let a play use generic players (e.g. H1, H2, C1) instead of specific people on the roster.
