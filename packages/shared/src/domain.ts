@@ -18,6 +18,9 @@ export type Side = 'O' | 'D';
 export const POSITIONS = ['handler', 'cutter', 'hybrid'] as const;
 export type Position = (typeof POSITIONS)[number];
 
+export const PLAY_KINDS = { O: 'Offense', D: 'Defense', pull: 'Pull', endzone: 'Endzone' } as const;
+export type PlayKind = keyof typeof PLAY_KINDS;
+
 export type RatioRule =
   | { kind: 'none' }
   /** ABBA: `first` is the majority gender match on point 1. */

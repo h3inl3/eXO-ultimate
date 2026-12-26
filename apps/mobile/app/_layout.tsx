@@ -40,6 +40,7 @@ function Gate() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="score" options={{ title: 'Scoring' }} />
       <Stack.Screen name="box" options={{ title: 'Box score', headerBackTitle: 'Games' }} />
+      <Stack.Screen name="play" options={{ title: 'Play', headerBackTitle: 'Playbook' }} />
       <Stack.Screen name="player" options={modal('Player')} />
       <Stack.Screen name="season" options={modal('Season')} />
       <Stack.Screen name="game" options={modal('Game')} />

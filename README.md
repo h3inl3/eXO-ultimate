@@ -51,4 +51,4 @@ The API Dockerfile still works for running the API in a container locally.
 
 On mobile, open **Games** and tap **Score** (owners, coaches and stat keepers). Open the Games tab once with signal first; after that scoring works offline and uploads when it can. It uses the same state machine the API uses to validate uploaded games.
 
-`expo-sqlite` and `expo-haptics` are native modules, so a development build made before they were added has to be rebuilt (`eas build --profile development`).
+`expo-sqlite`, `expo-haptics` and `react-native-svg` are native modules, so a development build made before they were added has to be rebuilt (`eas build --profile development`).

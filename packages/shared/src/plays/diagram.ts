@@ -78,15 +78,59 @@ export function dropDisc(f: Frame, x: number, y: number, reach = 0.08, notTo?: s
   return { ...f, disc: { x: closest.x, y: closest.y, holder: closest.id } };
 }
 
-/** Sets a player's path; each player has at most one of each kind per step. A tap on the player draws nothing. */
+/** How far along a line each of its points is. */
+function lengths(line: Point[]): number[] {
+  let total = 0;
+  return line.map(([x, y], i) => (total += i ? Math.hypot(x - line[i - 1]![0], y - line[i - 1]![1]) : 0));
+}
+
+/** How far a point is from the nearest part of a line. */
+const distance = ([x, y]: Point, line: Point[]) =>
+  Math.min(...line.slice(1).map(([bx, by], i) => {
+    const [ax, ay] = line[i]!;
+    const [dx, dy, px, py] = [bx - ax, by - ay, x - ax, y - ay];
+    const k = Math.min(1, Math.max(0, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - dx * k, py - dy * k);
+  }));
+const misfit = (drawn: Point[], line: Point[]) => drawn.reduce((sum, p) => sum + distance(p, line) ** 2, 0);
+
+/** Turns a freehand line into a straight one if it nearly is, else a single curve or a sharp V, whichever is closer. The ends stay put. */
+function snap(drawn: Point[]): Point[] {
+  const start = drawn[0]!;
+  const end = drawn.at(-1)!;
+  const straight = [start, end];
+  if (Math.max(...drawn.map((p) => distance(p, straight))) <= Math.hypot(end[0] - start[0], end[1] - start[1]) * 0.1) return straight;
+
+  let v = straight;
+  let best = Infinity;
+  for (const corner of drawn.slice(1, -1)) {
+    const off = misfit(drawn, [start, corner, end]);
+    if (off < best) [v, best] = [[start, corner, end], off];
+  }
+
+  // Least-squares quadratic Bezier: only its middle control point is free. `t` is the share of the line drawn so far.
+  const run = lengths(drawn);
+  let [cx, cy, sum] = [0, 0, 0];
+  drawn.forEach(([x, y], i) => {
+    const t = run[i]! / run.at(-1)!;
+    const w = 2 * t * (1 - t);
+    cx += w * (x - (1 - t) ** 2 * start[0] - t ** 2 * end[0]);
+    cy += w * (y - (1 - t) ** 2 * start[1] - t ** 2 * end[1]);
+    sum += w * w;
+  });
+  const curve = Array.from({ length: 25 }, (_, i): Point => {
+    const t = i / 24;
+    const at = (from: number, c: number, to: number) => (1 - t) ** 2 * from + 2 * t * (1 - t) * (c / sum) + t ** 2 * to;
+    return [at(start[0], cx, end[0]), at(start[1], cy, end[1])];
+  });
+  return misfit(drawn, curve) < best ? curve : v;
+}
+
+/** Sets a player's path; each player has at most one of each kind per step. The line snaps to a straight one, a curve or a V. A tap on the player draws nothing. */
 export function setPath(f: Frame, token: string, kind: Path['kind'], drawn: Point[]): Frame {
   const start = drawn[0];
   if (!start || drawn.every(([x, y]) => Math.hypot(x - start[0], y - start[1]) < 0.07)) return f;
-  const n = Math.min(drawn.length, PLAY_LIMITS.points);
-  const points = Array.from({ length: n }, (_, i): Point => {
-    const [x, y] = drawn[Math.round((i * (drawn.length - 1)) / (n - 1))]!;
-    return [round(x), round(y)];
-  });
+  const points = snap(drawn).map(([x, y]): Point => [round(x), round(y)]);
   const paths = f.paths.filter((p) => p.token !== token || p.kind !== kind);
   return paths.length >= PLAY_LIMITS.paths ? f : { ...f, paths: [...paths, { token, kind, points }] };
 }
@@ -103,13 +147,57 @@ export function nextFrame(f: Frame): Frame {
   return thrown ? dropDisc(next, ...thrown, undefined, f.disc.holder) : next;
 }
 
-/** The moment `t` (0–1) of the way from `a` to `b`, for playback. Players move in straight lines. */
+/** The point `t` (0–1) of the way along a line, at a steady speed. */
+function along(line: Point[], t: number): Point {
+  const run = lengths(line);
+  const target = run.at(-1)! * t;
+  const i = Math.max(1, run.findIndex((d) => d >= target));
+  const [[ax, ay], [bx, by]] = [line[i - 1]!, line[i]!];
+  const k = (target - run[i - 1]!) / (run[i]! - run[i - 1]! || 1);
+  return [ax + (bx - ax) * k, ay + (by - ay) * k];
+}
+
+/** The moment `t` (0–1) of the way from `a` to `b`, for playback. Players follow their cuts and the disc its throw. */
 export function interpolate(a: Frame, b: Frame, t: number): Frame {
   if (t >= 1) return b;
-  const mix = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+  const travel = (from: { x: number; y: number }, to: { x: number; y: number }, line?: Point[]) => {
+    const points = line ?? [[from.x, from.y], [to.x, to.y]];
+    const [x, y] = along(points, t);
+    const [ex, ey] = points.at(-1)!;
+    // The next step may have been edited since: bend the line so it still ends there.
+    return { x: x + (to.x - ex) * t, y: y + (to.y - ey) * t };
+  };
+  const line = (id: string | undefined, kind: Path['kind']) => a.paths.find((p) => p.token === id && p.kind === kind)?.points;
+  const tokens = a.tokens.map((tok) => ({ ...tok, ...travel(tok, b.tokens.find((n) => n.id === tok.id) ?? tok, line(tok.id, 'cut')) }));
+  const { holder } = a.disc;
+  const carrier = holder && holder === b.disc.holder ? tokens.find((tok) => tok.id === holder) : undefined;
   return {
     ...a,
-    tokens: a.tokens.map((tok) => ({ ...tok, ...mix(tok, b.tokens.find((n) => n.id === tok.id) ?? tok) })),
-    disc: { ...mix(a.disc, b.disc), ...(a.disc.holder && a.disc.holder === b.disc.holder ? { holder: a.disc.holder } : {}) },
+    tokens,
+    disc: carrier ? { x: carrier.x, y: carrier.y, holder } : travel(a.disc, b.disc, line(holder, 'throw')),
   };
+}
+
+/** How far a held disc is drawn from its holder, right and down, so both can be grabbed. */
+export const HELD_DISC_OFFSET = 14;
+
+export type Hit = { type: 'token'; id: string } | { type: 'disc' } | { type: 'path'; index: number };
+
+/**
+ * What a finger at `x`, `y` is touching, for platforms that can't ask the drawing itself.
+ * All in drawing units on a field drawn `w` by `h`. Players and the disc win over lines.
+ */
+export function hitTest(f: Frame, x: number, y: number, w: number, h: number): Hit | undefined {
+  const held = f.disc.holder ? HELD_DISC_OFFSET : 0;
+  const spots = [
+    { d: Math.hypot(f.disc.x * w + held - x, f.disc.y * h + held - y), hit: { type: 'disc' } as Hit },
+    ...f.tokens.map((t) => ({ d: Math.hypot(t.x * w - x, t.y * h - y), hit: { type: 'token', id: t.id } as Hit })),
+  ].filter((s) => s.d <= 22).sort((a, b) => a.d - b.d);
+  if (spots[0]) return spots[0].hit;
+
+  const lines = f.paths.map((p, index) => ({
+    index,
+    d: distance([x, y], p.points.map(([px, py]): Point => [px * w, py * h])),
+  })).filter((l) => l.d <= 14).sort((a, b) => a.d - b.d);
+  return lines[0] && { type: 'path', index: lines[0].index };
 }
