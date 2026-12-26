@@ -115,13 +115,42 @@ const lineFields = z.object({
 export const lineSet = z.object({ lines: z.array(lineFields).max(30) });
 export const line = lineFields.extend({ id });
 
-export const playSave = z.object({
+const coord = z.number().min(0).max(1);
+const tokenId = z.string().min(1).max(20);
+// The caps keep the largest legal diagram under the API's 1 MB body limit.
+const playFrame = z
+  .object({
+    tokens: z
+      .array(z.object({ id: tokenId, side: z.enum(['O', 'D']), label: z.string().max(4), x: coord, y: coord }))
+      .max(30)
+      .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, 'two tokens share an id'),
+    disc: z.object({ x: coord, y: coord, holder: tokenId.optional() }),
+    paths: z
+      .array(z.object({ token: tokenId, kind: z.enum(['cut', 'throw', 'mark']), points: z.array(z.tuple([coord, coord])).min(2).max(50) }))
+      .max(20),
+    note: z.string().max(500).optional(),
+  })
+  .refine(
+    ({ tokens, disc, paths }) => {
+      const ids = new Set(tokens.map((t) => t.id));
+      return (disc.holder === undefined || ids.has(disc.holder)) && paths.every((p) => ids.has(p.token));
+    },
+    'the disc holder or a path refers to a token that is not in the frame',
+  );
+export const playDiagram = z.object({
+  field: z.object({ orientation: z.enum(['vertical', 'horizontal']), view: z.enum(['full', 'half', 'endzone']) }),
+  frames: z.array(playFrame).min(1).max(20),
+});
+
+const playFields = z.object({
   name: z.string().trim().min(1).max(80),
   kind: z.enum(['O', 'D', 'pull', 'endzone']),
-  tags: z.array(z.string().max(30)).max(20).default([]),
-  diagram: z.unknown(), // validated structurally by plays/diagram.ts
-  version: z.int().nonnegative().optional(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(20),
+  diagram: playDiagram,
 });
+export const playCreate = playFields.extend({ tags: playFields.shape.tags.default([]) });
+/** `version` is the one the edit started from; the save is refused if the play has changed since. */
+export const playUpdate = playFields.partial().extend({ version: z.int().positive() });
 
 // Response shapes. Used for the OpenAPI spec, so generated clients are typed.
 export const team = teamCreate.extend({ id, createdAt: z.iso.datetime({ offset: true }) });
@@ -181,5 +210,13 @@ const seasonLine = playerLine.extend({ games: z.int() });
 export const seasonStats = z.object({ games: z.int(), players: z.record(z.string(), seasonLine), team: teamLine });
 /** One entry per season the player has played in, newest first. */
 export const playerStats = z.array(z.object({ seasonId: id, seasonName: z.string(), line: seasonLine }));
+/** A play in the playbook list, without its diagram. */
+export const playListItem = playFields.omit({ diagram: true }).extend({
+  id,
+  teamId: id,
+  version: z.int(),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+export const play = playListItem.extend({ diagram: playDiagram });
 export const gameImported = z.object({ created: z.int(), skipped: z.int() });
 export const error = z.object({ error: z.string() });

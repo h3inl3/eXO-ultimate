@@ -1,7 +1,7 @@
 import {
   boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { GameEvent, RatioRule, SeasonRules } from '@exo/shared';
+import type { GameEvent, PlayDiagram, RatioRule, SeasonRules } from '@exo/shared';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => ts('created_at').defaultNow().notNull();
@@ -139,7 +139,7 @@ export const plays = pgTable('plays', {
   name: text('name').notNull(),
   kind: playKind('kind').notNull(),
   tags: text('tags').array().notNull().default([]),
-  diagram: jsonb('diagram').notNull(),
+  diagram: jsonb('diagram').$type<PlayDiagram>().notNull(),
   version: integer('version').notNull().default(1),
   updatedAt: created(),
 });

@@ -2175,6 +2175,425 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/teams/{teamId}/plays': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          teamId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D' | 'pull' | 'endzone';
+              tags: string[];
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              version: number;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          teamId: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            name: string;
+            /** @enum {string} */
+            kind: 'O' | 'D' | 'pull' | 'endzone';
+            /** @default [] */
+            tags?: string[];
+            diagram: {
+              field: {
+                /** @enum {string} */
+                orientation: 'vertical' | 'horizontal';
+                /** @enum {string} */
+                view: 'full' | 'half' | 'endzone';
+              };
+              frames: {
+                tokens: {
+                  id: string;
+                  /** @enum {string} */
+                  side: 'O' | 'D';
+                  label: string;
+                  x: number;
+                  y: number;
+                }[];
+                disc: {
+                  x: number;
+                  y: number;
+                  holder?: string;
+                };
+                paths: {
+                  token: string;
+                  /** @enum {string} */
+                  kind: 'cut' | 'throw' | 'mark';
+                  points: [number, number][];
+                }[];
+                note?: string;
+              }[];
+            };
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D' | 'pull' | 'endzone';
+              tags: string[];
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              version: number;
+              /** Format: date-time */
+              updatedAt: string;
+              diagram: {
+                field: {
+                  /** @enum {string} */
+                  orientation: 'vertical' | 'horizontal';
+                  /** @enum {string} */
+                  view: 'full' | 'half' | 'endzone';
+                };
+                frames: {
+                  tokens: {
+                    id: string;
+                    /** @enum {string} */
+                    side: 'O' | 'D';
+                    label: string;
+                    x: number;
+                    y: number;
+                  }[];
+                  disc: {
+                    x: number;
+                    y: number;
+                    holder?: string;
+                  };
+                  paths: {
+                    token: string;
+                    /** @enum {string} */
+                    kind: 'cut' | 'throw' | 'mark';
+                    points: [number, number][];
+                  }[];
+                  note?: string;
+                }[];
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/plays/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D' | 'pull' | 'endzone';
+              tags: string[];
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              version: number;
+              /** Format: date-time */
+              updatedAt: string;
+              diagram: {
+                field: {
+                  /** @enum {string} */
+                  orientation: 'vertical' | 'horizontal';
+                  /** @enum {string} */
+                  view: 'full' | 'half' | 'endzone';
+                };
+                frames: {
+                  tokens: {
+                    id: string;
+                    /** @enum {string} */
+                    side: 'O' | 'D';
+                    label: string;
+                    x: number;
+                    y: number;
+                  }[];
+                  disc: {
+                    x: number;
+                    y: number;
+                    holder?: string;
+                  };
+                  paths: {
+                    token: string;
+                    /** @enum {string} */
+                    kind: 'cut' | 'throw' | 'mark';
+                    points: [number, number][];
+                  }[];
+                  note?: string;
+                }[];
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            name?: string;
+            /** @enum {string} */
+            kind?: 'O' | 'D' | 'pull' | 'endzone';
+            tags?: string[];
+            diagram?: {
+              field: {
+                /** @enum {string} */
+                orientation: 'vertical' | 'horizontal';
+                /** @enum {string} */
+                view: 'full' | 'half' | 'endzone';
+              };
+              frames: {
+                tokens: {
+                  id: string;
+                  /** @enum {string} */
+                  side: 'O' | 'D';
+                  label: string;
+                  x: number;
+                  y: number;
+                }[];
+                disc: {
+                  x: number;
+                  y: number;
+                  holder?: string;
+                };
+                paths: {
+                  token: string;
+                  /** @enum {string} */
+                  kind: 'cut' | 'throw' | 'mark';
+                  points: [number, number][];
+                }[];
+                note?: string;
+              }[];
+            };
+            version: number;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @enum {string} */
+              kind: 'O' | 'D' | 'pull' | 'endzone';
+              tags: string[];
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              version: number;
+              /** Format: date-time */
+              updatedAt: string;
+              diagram: {
+                field: {
+                  /** @enum {string} */
+                  orientation: 'vertical' | 'horizontal';
+                  /** @enum {string} */
+                  view: 'full' | 'half' | 'endzone';
+                };
+                frames: {
+                  tokens: {
+                    id: string;
+                    /** @enum {string} */
+                    side: 'O' | 'D';
+                    label: string;
+                    x: number;
+                    y: number;
+                  }[];
+                  disc: {
+                    x: number;
+                    y: number;
+                    holder?: string;
+                  };
+                  paths: {
+                    token: string;
+                    /** @enum {string} */
+                    kind: 'cut' | 'throw' | 'mark';
+                    points: [number, number][];
+                  }[];
+                  note?: string;
+                }[];
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              error: string;
+            };
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
