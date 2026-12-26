@@ -2,9 +2,10 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { type StatKey } from '@exo/shared';
+import { type SeasonRules, type StatKey } from '@exo/shared';
+import { LiveCard } from '../src/LiveCard';
 import { api, useSession } from '../src/session';
-import { load as stored, save, type BoxData } from '../src/store';
+import { cachedSeason, load as stored, save, type BoxData } from '../src/store';
 import { SORTS, StatRows, teamTiles, Tiles } from '../src/StatRows';
 import { useTheme } from '../src/theme';
 import { Choice, Notice, apiError } from '../src/ui';
@@ -19,7 +20,7 @@ export default function Box() {
   const [sort, setSort] = useState<StatKey>('plusMinus');
   const [error, setError] = useState<string | null>(null);
 
-  useFocusEffect(useCallback(() => {
+  const refresh = useCallback(() => {
     void (async () => {
       try {
         const [box, players] = await Promise.all([
@@ -34,12 +35,15 @@ export default function Box() {
         setError(e instanceof Error ? 'No signal. Showing the copy saved on this phone.' : apiError(e));
       }
     })();
-  }, [gameId, key, team]));
+  }, [gameId, key, team]);
+  useFocusEffect(refresh);
 
   const card = { backgroundColor: t.surface, borderColor: t.line, borderWidth: 1, borderRadius: 16 } as const;
   const heading = { color: t.text, fontSize: 20, fontWeight: '700' } as const;
   const names = new Map(data?.players.map((p) => [p.id, p.name]));
   const mine = data?.players.find((p) => p.userId === me?.id);
+  const game = data?.box.game;
+  const rules = game?.status === 'live' ? (cachedSeason(game.seasonId)?.rules as SeasonRules | undefined) : undefined;
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 20, gap: 16 }}>
       <Stack.Screen options={{ title: data ? `vs ${data.box.game.opponent}` : 'Box score' }} />
@@ -47,10 +51,14 @@ export default function Box() {
       {!data && !error && <Text style={{ color: t.muted }}>Loading…</Text>}
       {data && (
         <>
-          <Text style={{ color: t.text, fontSize: 32, fontWeight: '700' }}>
-            {data.box.stats.final.us}–{data.box.stats.final.them}
-            {data.box.game.status === 'live' ? '  in progress' : ''}
-          </Text>
+          {rules ? (
+            <LiveCard gameId={gameId} them={data.box.game.opponent} rules={rules} names={names} onScore={refresh} />
+          ) : (
+            <Text style={{ color: t.text, fontSize: 32, fontWeight: '700' }}>
+              {data.box.stats.final.us}–{data.box.stats.final.them}
+              {data.box.game.status === 'live' ? '  in progress' : ''}
+            </Text>
+          )}
           <View style={{ ...card, padding: 16, gap: 8 }}>
             <Text style={heading}>Team</Text>
             <Tiles items={teamTiles(data.box.stats.team)} />

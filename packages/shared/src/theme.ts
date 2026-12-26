@@ -50,76 +50,7 @@ export const HERO_ORANGE = '#FF8A2A';
 
 export const NAV = ['Home', 'Roster', 'Games', 'Playbook', 'Stats'] as const;
 
-/** Sample data from the design artboards, until sign-in and the API are wired up. */
-export const SAMPLE = {
-  team: { name: 'Night Owls', meta: 'Mixed · Coach' },
-  live: {
-    label: 'Spring League · Game 4',
-    us: 7,
-    them: 5,
-    opp: 'Riptide',
-    point: 13,
-    side: 'Offense',
-    meta: 'Field 3 · to 15',
-  },
-  schedule: [
-    {
-      day: 'SAT',
-      date: '14',
-      opp: 'Riptide',
-      meta: '10:00 · Field 3 · to 15',
-      result: 'LIVE',
-      kind: 'live',
-    },
-    {
-      day: 'SAT',
-      date: '7',
-      opp: 'Polar Bears',
-      meta: 'Final · to 15',
-      result: 'W 15–11',
-      kind: 'win',
-    },
-    {
-      day: 'SUN',
-      date: '1',
-      opp: 'Sky Hawks',
-      meta: 'Final · capped',
-      result: 'L 12–13',
-      kind: 'loss',
-    },
-  ],
-  leaders: [
-    {
-      title: 'Goals',
-      rows: [
-        ['22', 'Kai Ito', 9, false],
-        ['3', 'Mei Chen', 7, true],
-        ['11', 'Sam Ruiz', 5, false],
-      ],
-    },
-    {
-      title: 'Assists',
-      rows: [
-        ['7', 'Jo Park', 11, true],
-        ['42', 'Alex Moe', 8, false],
-        ['3', 'Mei Chen', 6, true],
-      ],
-    },
-    {
-      title: 'Ds',
-      rows: [
-        ['18', 'Ria Das', 6, true],
-        ['9', 'Dev Rao', 4, false],
-        ['22', 'Kai Ito', 3, false],
-      ],
-    },
-  ] as Array<{
-    title: string;
-    rows: Array<[num: string, name: string, val: number, fmp: boolean]>;
-  }>,
-} as const;
-
-export type GameKind = (typeof SAMPLE.schedule)[number]['kind'];
+export type GameKind = 'live' | 'win' | 'loss';
 /** Result chip colours for a schedule row. */
 export const resultChip = (t: Theme, kind: GameKind) =>
   kind === 'live'

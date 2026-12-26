@@ -1,13 +1,13 @@
-import { Link, router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Link, router, useLocalSearchParams, type Href } from 'expo-router';
+import { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextBatch } from '@exo/shared';
-import { api, isStaff, useSession } from '../../src/session';
-import { cachedSeason, load as stored, readLog, save, type Season, type SeasonData } from '../../src/store';
-import { fetchSeason, syncAll } from '../../src/sync';
+import { isStaff, useSession } from '../../src/session';
+import { readLog, type Season } from '../../src/store';
 import { useTheme } from '../../src/theme';
-import { Button, Choice, Notice, apiError } from '../../src/ui';
+import { Button, Choice, Notice } from '../../src/ui';
+import { useSeason } from '../../src/useSeason';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -19,41 +19,9 @@ export default function Games() {
   const staff = isStaff(team!.role);
   const scorer = team!.role !== 'player';
   const picked = useLocalSearchParams<{ season?: string }>().season;
-  const [seasons, setSeasons] = useState<Season[] | null>(null);
-  // Tagged with their season, so switching never shows one season's games under another.
-  const [data, setData] = useState<(SeasonData & { seasonId: string }) | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const key = `seasons:${team!.id}`;
-    const pick = (list: Season[] | null) => list?.find((x) => x.id === picked) ?? list?.[0];
-    const show = (list: Season[] | null) => {
-      setSeasons(list);
-      const season = pick(list);
-      const saved = season && cachedSeason(season.id);
-      if (saved) setData({ ...saved, seasonId: season.id });
-    };
-    show(stored<Season[]>(key)); // the saved copy first, so the schedule opens with no signal
-    try {
-      await syncAll(); // anything scored offline goes up before the game list is read
-      const s = await api.GET('/v1/teams/{teamId}/seasons', { params: { path: { teamId: team!.id } } });
-      if (!s.data) throw s.error;
-      save(key, s.data);
-      show(s.data);
-      const season = pick(s.data);
-      if (season) setData({ ...(await fetchSeason(team!.id, season)), seasonId: season.id });
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? 'No signal. Showing the copy saved on this phone.' : apiError(e));
-    }
-    setLoading(false);
-  }, [team, picked]);
-  useFocusEffect(useCallback(() => void load(), [load])); // refreshes after an edit screen closes
-
-  const season = seasons?.find((x) => x.id === picked) ?? seasons?.[0];
-  const shown = data && data.seasonId === season?.id ? data : null;
+  const { seasons, season, shown, loading, error, load } = useSeason(
+    useCallback((list: Season[]) => list.find((x) => x.id === picked) ?? list[0], [picked]),
+  );
   const names = new Map(shown?.players.map((p) => [p.id, p.name]));
   const roster = shown?.roster
     .map((r) => ({ playerId: r.playerId, name: names.get(r.playerId) ?? '', jersey: r.jerseyNumber }))
@@ -126,7 +94,7 @@ export default function Games() {
                   {(canScore || hasBox) && (
                     <View style={{ paddingRight: 12, paddingVertical: 8, alignItems: 'stretch', gap: 6 }}>
                       {hasBox && (
-                        <Button label="Box score" onPress={open({ pathname: '/box', params: { gameId: g.id } })} />
+                        <Button label={g.status === 'live' ? 'Follow' : 'Box score'} onPress={open({ pathname: '/box', params: { gameId: g.id } })} />
                       )}
                       {canScore && (
                         <Button

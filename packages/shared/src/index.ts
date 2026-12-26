@@ -6,3 +6,4 @@ export * from './schedule/parse.ts';
 export * from './plays/diagram.ts';
 export * from './theme.ts';
 export * from './scoring/log.ts';
+export * from './scoring/live.ts';
