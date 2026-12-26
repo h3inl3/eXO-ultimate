@@ -2,7 +2,7 @@
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import type { paths } from '@exo/api-client';
-import { serverLog, type GameLog } from '@exo/shared';
+import { serverLog, type GameLog, type PlayDiagram, type PlayKind } from '@exo/shared';
 
 export function load<T>(key: string): T | null {
   const v = Storage.getItemSync(key);
@@ -40,3 +40,17 @@ export type StatsData = { stats: SeasonStats; players: SeasonData['players'] };
 export type BoxData = { box: BoxScore; players: SeasonData['players'] };
 
 export const cachedSeason = (seasonId: string) => load<SeasonData>(`season:${seasonId}`);
+
+export type PlayItem = Get<'/v1/teams/{teamId}/plays'>[number];
+export type Play = PlayItem & { diagram: PlayDiagram };
+export const cachedPlay = (id: string) => load<Play>(`play:${id}`);
+export const cachePlay = (p: Play) => save(`play:${p.id}`, p);
+
+/** Unsaved work on a play, kept until it's saved or discarded. `version` is the one it started from; a new play has none. */
+export type PlayDraft = { version?: number; name: string; kind: PlayKind; tagText: string; diagram: PlayDiagram };
+/** `id` is the play's, or for a new play one made up on this phone. */
+export const draftKey = (teamId: string, id: string) => `draft:${teamId}:${id}`;
+export function playDrafts(teamId: string) {
+  const prefix = draftKey(teamId, '');
+  return new Map(Storage.getAllKeysSync().filter((k) => k.startsWith(prefix)).map((k) => [k.slice(prefix.length), load<PlayDraft>(k)!]));
+}

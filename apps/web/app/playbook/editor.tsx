@@ -2,22 +2,20 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  addToken, dropDisc, emptyDiagram, interpolate, moveToken, nextFrame, ON_ORANGE, PLAY_LIMITS, removeToken, renameToken, setPath,
-  type Frame, type Path, type PlayDiagram,
+  addToken, dropDisc, emptyDiagram, interpolate, moveToken, nextFrame, ON_ORANGE, PLAY_KINDS, PLAY_LIMITS, removeToken, renameToken, setPath,
+  type Frame, type Path, type PlayDiagram, type PlayKind,
 } from '@exo/shared';
 import { savePlay } from '../actions';
 import { btn, field } from '../styles';
-import { KINDS } from './kinds';
 
-type Kind = keyof typeof KINDS;
-type Play = { id: string; name: string; kind: Kind; tags: string[]; version: number; diagram: PlayDiagram };
+type Play = { id: string; name: string; kind: PlayKind; tags: string[]; version: number; diagram: PlayDiagram };
 type Drag = { type: 'token' | 'cut' | 'throw'; id: string } | { type: 'disc' };
 
 const TOOLS = ['Move', 'Cut', 'Throw', 'Erase'] as const;
 const HINT: Record<(typeof TOOLS)[number], string> = {
   Move: 'Drag players and the disc. Drop the disc on a player to give it to them.',
-  Cut: 'Drag from a player to draw their cut.',
-  Throw: 'Drag from the thrower to where the disc goes.',
+  Cut: 'Drag from a player to draw their cut. It snaps to a straight line, a curve or a V.',
+  Throw: 'Drag from the thrower to where the disc goes. It snaps to a straight line, a curve or a V.',
   Erase: 'Click a player to remove them from every step, or a line to remove it.',
 };
 // Not to scale: like the design, the field is widened so seven players fit across it.
@@ -34,7 +32,7 @@ const line = (points: Path['points']) => points.map(([x, y]) => `${x * W},${y * 
 export function PlayEditor({ teamId, play, editable }: { teamId: string; play?: Play; editable: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(play?.name ?? '');
-  const [kind, setKind] = useState<Kind>(play?.kind ?? 'O');
+  const [kind, setKind] = useState<PlayKind>(play?.kind ?? 'O');
   const [tagText, setTagText] = useState(play?.tags.join(', ') ?? '');
   const [diagram, setDiagram] = useState(play?.diagram ?? emptyDiagram());
   const [version, setVersion] = useState(play?.version);
@@ -187,8 +185,8 @@ export function PlayEditor({ teamId, play, editable }: { teamId: string; play?: 
             </label>
             <label style={label}>
               Type
-              <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} style={field}>
-                {Object.entries(KINDS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+              <select value={kind} onChange={(e) => setKind(e.target.value as PlayKind)} style={field}>
+                {Object.entries(PLAY_KINDS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
               </select>
             </label>
             <label style={{ ...label, flex: '1 1 160px' }}>
@@ -203,7 +201,7 @@ export function PlayEditor({ teamId, play, editable }: { teamId: string; play?: 
       ) : (
         <div>
           <h1 style={{ margin: 0, fontSize: 36, overflowWrap: 'anywhere' }}>{name}</h1>
-          <p style={{ margin: 0, color: 'var(--muted)' }}>{[KINDS[kind], ...tags].join(' · ')}</p>
+          <p style={{ margin: 0, color: 'var(--muted)' }}>{[PLAY_KINDS[kind], ...tags].join(' · ')}</p>
         </div>
       )}
       {editable && (

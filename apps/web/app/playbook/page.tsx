@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
-import { ON_ORANGE } from '@exo/shared';
+import { ON_ORANGE, PLAY_KINDS } from '@exo/shared';
 import { isStaff, session } from '../../lib/session';
 import { btn } from '../styles';
-import { KINDS } from './kinds';
 
 const chip = { padding: '2px 8px', borderRadius: 999, fontSize: 12, fontWeight: 700 } as const;
 
@@ -34,7 +33,7 @@ export default async function Playbook() {
               <a href={`/playbook/${p.id}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 52, padding: '4px 20px', color: 'var(--text)', textDecoration: 'none' }}>
                 <span style={{ fontWeight: 600, marginRight: 'auto', overflowWrap: 'anywhere' }}>{p.name}</span>
                 {p.tags.map((t) => <span key={t} style={{ ...chip, background: 'var(--surface2)' }}>{t}</span>)}
-                <span style={{ ...chip, background: 'var(--chipBlue)' }}>{KINDS[p.kind]}</span>
+                <span style={{ ...chip, background: 'var(--chipBlue)' }}>{PLAY_KINDS[p.kind]}</span>
               </a>
             </li>
           ))}
