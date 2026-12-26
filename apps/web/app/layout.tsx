@@ -27,6 +27,7 @@ const css = `
 @media (prefers-color-scheme: dark){:root{${vars(THEMES.dark)}}}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-ui),system-ui,sans-serif}
 a{color:var(--link)}
+button:disabled{opacity:.5;cursor:default}
 h1,h2,.num{font-family:var(--font-display),sans-serif}
 `;
 
@@ -39,8 +40,7 @@ const ICONS: Record<(typeof NAV)[number], string> = {
   Stats: 'M5 20V10M12 20V4M19 20v-7',
 };
 
-// shortcut: the Playbook page doesn't exist yet; add it here when it lands.
-const HREF: Partial<Record<(typeof NAV)[number], string>> = { Home: '/', Roster: '/roster', Games: '/games', Stats: '/stats' };
+const HREF: Record<(typeof NAV)[number], string> = { Home: '/', Roster: '/roster', Games: '/games', Playbook: '/playbook', Stats: '/stats' };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const s = await session();
@@ -94,7 +94,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             ) : null}
             <nav aria-label="Main" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {NAV.map((label) => (
-                <NavLink key={label} href={HREF[label] ?? '#'}>
+                <NavLink key={label} href={HREF[label]}>
                   <Icon d={ICONS[label]} size={22} />
                   {label}
                 </NavLink>

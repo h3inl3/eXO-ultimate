@@ -17,6 +17,8 @@ export const THEMES = {
     chipBlue: '#DCEBF8',
     chipGreen: '#D9F2E7',
     hero: ['#0B5FA5', '#0B7A55'],
+    field: '#1F8A5B',
+    endzone: '#187349',
   },
   dark: {
     bg: '#07141F',
@@ -35,6 +37,8 @@ export const THEMES = {
     chipBlue: '#123A5C',
     chipGreen: '#0F3B2E',
     hero: ['#0B4F8A', '#0B6B5A'],
+    field: '#0E4A3A',
+    endzone: '#0B3A2E',
   },
 } as const;
 export type Theme = (typeof THEMES)[keyof typeof THEMES];

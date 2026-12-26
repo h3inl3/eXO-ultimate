@@ -1,5 +1,6 @@
 /** Zod schemas for API payloads, shared by the API (validation) and clients (forms). */
 import { z } from 'zod';
+import { PLAY_LIMITS } from './plays/diagram.ts';
 import { DIVISIONS, EVENT_TYPES, GENDER_MATCHES, POSITIONS, ROLES } from './domain.ts';
 
 export const id = z.uuid();
@@ -122,12 +123,12 @@ const playFrame = z
   .object({
     tokens: z
       .array(z.object({ id: tokenId, side: z.enum(['O', 'D']), label: z.string().max(4), x: coord, y: coord }))
-      .max(30)
+      .max(PLAY_LIMITS.tokens)
       .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, 'two tokens share an id'),
     disc: z.object({ x: coord, y: coord, holder: tokenId.optional() }),
     paths: z
-      .array(z.object({ token: tokenId, kind: z.enum(['cut', 'throw', 'mark']), points: z.array(z.tuple([coord, coord])).min(2).max(50) }))
-      .max(20),
+      .array(z.object({ token: tokenId, kind: z.enum(['cut', 'throw', 'mark']), points: z.array(z.tuple([coord, coord])).min(2).max(PLAY_LIMITS.points) }))
+      .max(PLAY_LIMITS.paths),
     note: z.string().max(500).optional(),
   })
   .refine(
@@ -139,7 +140,7 @@ const playFrame = z
   );
 export const playDiagram = z.object({
   field: z.object({ orientation: z.enum(['vertical', 'horizontal']), view: z.enum(['full', 'half', 'endzone']) }),
-  frames: z.array(playFrame).min(1).max(20),
+  frames: z.array(playFrame).min(1).max(PLAY_LIMITS.frames),
 });
 
 const playFields = z.object({
