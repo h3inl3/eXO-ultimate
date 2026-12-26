@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  abbaMajority, append, applyEvent, computeGameStats, IllegalEventError, initialState, legalEvents, nextBatch, replay, undoLast,
+  abbaMajority, append, applyEvent, computeGameStats, describeEvent, IllegalEventError, initialState, legalEvents, nextBatch, replay, undoLast,
   type EventType, type GameEvent, type ScoringState, type SeasonRules, type Side,
 } from '@exo/shared';
 import { api, isStaff, useSession } from '../src/session';
@@ -238,7 +238,7 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
     : status?.kind === 'offline' ? 'No signal, saved'
     : 'Saved on this phone';
 
-  const last = log.events.slice(-3).reverse().map((e) => describe(e, name)).join('  ·  ') || '—';
+  const last = log.events.slice(-3).reverse().map((e) => describeEvent(e, name)).join('  ·  ') || '—';
   const sides = { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 };
 
   return (
@@ -471,19 +471,4 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
       {events.length > 0 && <Button label="End game" onPress={onEnd} />}
     </ScrollView>
   );
-}
-
-function describe(e: GameEvent, n: (id?: string) => string): string {
-  switch (e.type) {
-    case 'point_start': return `Point start (${e.data?.startOn ?? 'next'})`;
-    case 'pass': return `${n(e.actor)} → ${n(e.receiver)}`;
-    case 'pickup': return `Pickup ${n(e.actor)}`;
-    case 'pull': return `Pull (${n(e.actor)}) ${e.data?.pullResult ?? ''}`;
-    case 'goal': return `GOAL ${n(e.actor)}`;
-    case 'd_block': return `D ${n(e.actor)}`;
-    case 'opp_goal': return 'Opponent scores';
-    case 'opp_turnover': return 'Opponent turnover';
-    case 'injury_sub': return `${n(e.receiver)} in for ${n(e.actor)}`;
-    default: return `${e.type.replace('_', ' ')}${e.actor ? ` ${n(e.actor)}` : ''}`;
-  }
 }

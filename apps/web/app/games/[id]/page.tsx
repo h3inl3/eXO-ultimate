@@ -1,7 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
+import type { GameEvent } from '@exo/shared';
 import { session } from '../../../lib/session';
 import { card, PlayerTable, sortKey, teamTiles, Tiles } from '../../stats/table';
 import { LocalTime } from '../client';
+import { LiveCard } from '../live';
 
 export default async function BoxScore({
   params, searchParams,
@@ -20,10 +22,16 @@ export default async function BoxScore({
   const teams = await Promise.all(
     s.teams.map(async (t) => ({ t, seasons: (await s.client.GET('/v1/teams/{teamId}/seasons', { params: { path: { teamId: t.id } } })).data })),
   );
-  const team = teams.find((x) => x.seasons?.some((season) => season.id === game.seasonId))?.t ?? s.team;
-  const players = (await s.client.GET('/v1/teams/{teamId}/players', {
-    params: { path: { teamId: team.id }, query: { includeInactive: 'true' } },
-  })).data ?? [];
+  const own = teams.find((x) => x.seasons?.some((season) => season.id === game.seasonId));
+  const team = own?.t ?? s.team;
+  const rules = own?.seasons?.find((season) => season.id === game.seasonId)?.rules;
+  const [roster, events] = await Promise.all([
+    s.client.GET('/v1/teams/{teamId}/players', { params: { path: { teamId: team.id }, query: { includeInactive: 'true' } } }),
+    game.status === 'live' ? s.client.GET('/v1/games/{id}/events', { params: { path: { id } } }) : undefined,
+  ]);
+  const players = roster.data ?? [];
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const live = rules && events?.data;
   const sort = sortKey(query.sort);
 
   return (
@@ -31,7 +39,7 @@ export default async function BoxScore({
       <a href={`/games?season=${game.seasonId}`}>← Games</a>
       <div>
         <h1 style={{ margin: 0, fontSize: 36 }}>
-          {team.name} {stats.final.us}–{stats.final.them} {game.opponent}
+          {live ? `${team.name} vs ${game.opponent}` : `${team.name} ${stats.final.us}–${stats.final.them} ${game.opponent}`}
         </h1>
         <p style={{ margin: 0, color: 'var(--muted)' }}>
           <LocalTime iso={game.startsAt} />
@@ -39,6 +47,9 @@ export default async function BoxScore({
           {game.status === 'live' && ' · Still in progress'}
         </p>
       </div>
+      {live && (
+        <LiveCard gameId={game.id} us={team.name} them={game.opponent} rules={rules} initial={live as GameEvent[]} names={Object.fromEntries(names)} />
+      )}
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 20 }}>Team</h2>
         <Tiles items={teamTiles(stats.team)} />
@@ -47,7 +58,7 @@ export default async function BoxScore({
         <h2 style={{ margin: 0, fontSize: 20 }}>Box score</h2>
         <PlayerTable
           lines={Object.values(stats.players)}
-          names={new Map(players.map((p) => [p.id, p.name]))}
+          names={names}
           sort={sort}
           href={(by) => `/games/${game.id}?sort=${by}`}
           you={players.find((p) => p.userId === s.me.id)?.id}

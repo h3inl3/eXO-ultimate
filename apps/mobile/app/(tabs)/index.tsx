@@ -1,21 +1,36 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Link, type Href } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, Text, View, type TextStyle } from 'react-native';
+import { Link, router, type Href } from 'expo-router';
+import { useCallback, useState, type ComponentProps } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HERO_ORANGE, ON_ORANGE, SAMPLE, resultChip } from '@exo/shared';
+import { currentSeason, gameChip, HERO_ORANGE, homeGames, nextBatch, ON_ORANGE, resultChip, type SeasonRules } from '@exo/shared';
+import { Chip, Hero, LiveCard } from '../../src/LiveCard';
+import { readLog, type Season } from '../../src/store';
 import { useTheme } from '../../src/theme';
-import { useSession } from '../../src/session';
+import { isStaff, useSession } from '../../src/session';
+import { Notice } from '../../src/ui';
+import { useSeason } from '../../src/useSeason';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
 const display: TextStyle = { fontWeight: '700', fontVariant: ['tabular-nums'] };
 
-// Team home (docs/design/MobileHome.dc.html). Game data stays SAMPLE until seasons and games land (Phase 2-3).
+const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const pickCurrent = (list: Season[]) => currentSeason(list, day(new Date()));
+const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+// Team home (docs/design/MobileHome.dc.html).
 export default function Home() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { team, teams, me, setTeam, signOut } = useSession();
-  const { live, schedule } = SAMPLE;
+  const staff = isStaff(team!.role);
+  const { seasons, season, shown, loading, error, load } = useSeason(pickCurrent);
+  const [pulled, setPulled] = useState(false); // the spinner is only for a pull, not every visit
+  const refresh = useCallback(() => void load(), [load]);
+  const now = Date.now();
+  // A game this phone started scoring with no signal is live before the server knows.
+  const games = (shown?.games ?? []).map((g) => (g.status === 'scheduled' && nextBatch(readLog(g.id)) ? { ...g, status: 'live' as const } : g));
+  const { live, next, schedule } = homeGames(games, now);
   const role = { owner: 'Owner', coach: 'Coach', stat_keeper: 'Stat keeper', player: 'Player' }[team!.role];
   const division = team!.division[0]!.toUpperCase() + team!.division.slice(1);
   const switchTeam = () =>
@@ -28,10 +43,11 @@ export default function Home() {
       { text: 'Sign out', style: 'destructive', onPress: signOut },
       { text: 'Cancel', style: 'cancel' },
     ]);
+  const gamesTab: Href = season ? { pathname: '/games', params: { season: season.id } } : '/games';
   const actions: Array<[string, Icon, string, string, Href]> = [
     ['Add player', 'person-add-outline', t.chipBlue, t.link, '/roster'],
-    ['New game', 'disc-outline', t.orange, ON_ORANGE, '/games'],
-    ['Season', 'calendar-outline', t.chipGreen, t.green, '/games'],
+    ['New game', 'disc-outline', t.orange, ON_ORANGE, gamesTab],
+    ['Season', 'calendar-outline', t.chipGreen, t.green, gamesTab],
     ['New play', 'create-outline', t.surface2, t.text, '/playbook'],
   ];
   const card = { backgroundColor: t.surface, borderColor: t.line, borderWidth: 1 } as const;
@@ -40,6 +56,15 @@ export default function Home() {
     <ScrollView
       style={{ backgroundColor: t.bg }}
       contentContainerStyle={{ paddingTop: insets.top + 12, padding: 20, gap: 20 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={pulled && loading}
+          onRefresh={() => {
+            setPulled(true);
+            void load().finally(() => setPulled(false));
+          }}
+        />
+      }
     >
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Pressable
@@ -93,50 +118,33 @@ export default function Home() {
         </Pressable>
       </View>
 
-      <View
-        style={{
-          borderRadius: 20,
-          padding: 20,
-          gap: 14,
-          backgroundColor: t.hero[0],
-          experimental_backgroundImage: `linear-gradient(135deg, ${t.hero[0]}, ${t.hero[1]})`,
-        }}
-      >
-        <View
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>{live.label}</Text>
-          <Chip label="LIVE" bg={HERO_ORANGE} fg={ON_ORANGE} />
-        </View>
-        <View
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-        >
-          <Score name="Us" value={live.us} />
-          <Text style={{ color: '#FFFFFF', fontSize: 14, textAlign: 'center' }}>
-            Pt {live.point}
-            {'\n'}
-            {live.side}
-          </Text>
-          <Score name={live.opp} value={live.them} />
-        </View>
-        <Link href="/games" asChild>
-          <Pressable
-            style={{
-              height: 52,
-              borderRadius: 14,
-              backgroundColor: HERO_ORANGE,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Text style={{ color: ON_ORANGE, fontWeight: '700', fontSize: 16 }}>
-              Resume scoring
-            </Text>
-          </Pressable>
-        </Link>
-      </View>
+      {error && <Notice>{error}</Notice>}
+      {seasons?.length === 0 && (
+        <Text style={{ color: t.muted, fontSize: 15 }}>
+          {staff ? 'No season yet. Create one on the Games tab to add games.' : 'No season yet. Games show up here once your coach adds them.'}
+        </Text>
+      )}
 
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+      {live && season && shown ? (
+        <LiveCard key={live.id} gameId={live.id} them={live.opponent} rules={shown.rules as SeasonRules} onScore={refresh}>
+          {team!.role !== 'player' && (
+            <HeroButton label="Resume scoring" primary onPress={() => router.push({ pathname: '/score', params: { seasonId: season.id, gameId: live.id } })} />
+          )}
+          {/* A game started with no signal has nothing to follow until it uploads. */}
+          {shown.games.some((g) => g.id === live.id && g.status === 'live') && <HeroButton label="Follow live" primary={team!.role === 'player'} onPress={() => router.push({ pathname: '/box', params: { gameId: live.id } })} />}
+        </LiveCard>
+      ) : next ? (
+        <Hero>
+          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>Next game</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '700' }}>vs {next.opponent}</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 15 }}>
+            {new Date(next.startsAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, {time(new Date(next.startsAt))}
+            {next.location ? ` · ${next.location}` : ''}
+          </Text>
+        </Hero>
+      ) : null}
+
+      {staff && <View style={{ flexDirection: 'row', gap: 10 }}>
         {actions.map(([label, icon, bg, fg, href]) => (
           <Link key={label} href={href} asChild>
             <Pressable
@@ -166,66 +174,65 @@ export default function Home() {
             </Pressable>
           </Link>
         ))}
-      </View>
+      </View>}
 
-      <View style={{ gap: 10 }}>
-        <View
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}
-        >
-          <Text style={{ color: t.text, fontSize: 20, fontWeight: '700' }}>Schedule</Text>
-          <Link href="/games" style={{ color: t.link, fontSize: 14, fontWeight: '600' }}>
-            See all
-          </Link>
+      {season && shown && (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <Text style={{ color: t.text, fontSize: 20, fontWeight: '700' }}>Schedule</Text>
+            <Link href={gamesTab} style={{ color: t.link, fontSize: 14, fontWeight: '600' }}>
+              See all
+            </Link>
+          </View>
+          <View style={{ ...card, borderRadius: 16 }}>
+            {schedule.length === 0 && <Text style={{ color: t.muted, padding: 16 }}>No games coming up.</Text>}
+            {schedule.map((g, i) => {
+              const at = new Date(g.startsAt);
+              const result = gameChip(g, now);
+              const colors = result && resultChip(t, result.kind);
+              return (
+                <Pressable
+                  key={g.id}
+                  accessibilityRole={g.status === 'scheduled' ? undefined : 'button'}
+                  disabled={g.status === 'scheduled'}
+                  onPress={() => router.push({ pathname: '/box', params: { gameId: g.id } })}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16,
+                    borderTopWidth: i ? 1 : 0, borderTopColor: t.line,
+                  }}
+                >
+                  <View style={{ width: 44, alignItems: 'center' }}>
+                    <Text style={{ color: t.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase' }}>
+                      {at.toLocaleDateString(undefined, { month: 'short' })}
+                    </Text>
+                    <Text style={{ ...display, color: t.text, fontSize: 20 }}>{at.getDate()}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: t.text, fontWeight: '600' }}>vs {g.opponent}</Text>
+                    <Text style={{ color: t.muted, fontSize: 13 }}>
+                      {at.toLocaleDateString(undefined, { weekday: 'short' })} {time(at)}
+                      {g.location ? ` · ${g.location}` : ''}
+                    </Text>
+                  </View>
+                  {result && colors && <Chip label={result.label} bg={colors.bg} fg={colors.fg} />}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        <View style={{ ...card, borderRadius: 16 }}>
-          {schedule.map((g, i) => {
-            const chip = resultChip(t, g.kind);
-            return (
-              <View
-                key={g.opp}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  borderTopWidth: i ? 1 : 0,
-                  borderTopColor: t.line,
-                }}
-              >
-                <View style={{ width: 44, alignItems: 'center' }}>
-                  <Text style={{ color: t.muted, fontSize: 11, fontWeight: '700' }}>{g.day}</Text>
-                  <Text style={{ ...display, color: t.text, fontSize: 20 }}>{g.date}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: t.text, fontWeight: '600' }}>vs {g.opp}</Text>
-                  <Text style={{ color: t.muted, fontSize: 13 }}>{g.meta}</Text>
-                </View>
-                <Chip label={g.result} bg={chip.bg} fg={chip.fg} />
-              </View>
-            );
-          })}
-        </View>
-      </View>
+      )}
     </ScrollView>
   );
 }
 
-function Chip({ label, bg, fg }: { label: string; bg: string; fg: string }) {
+function HeroButton({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
   return (
-    <View
-      style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: bg }}
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? HERO_ORANGE : 'rgba(255,255,255,0.16)' }}
     >
-      <Text style={{ color: fg, fontSize: 12, fontWeight: '700' }}>{label}</Text>
-    </View>
-  );
-}
-
-function Score({ name, value }: { name: string; value: number }) {
-  return (
-    <View style={{ alignItems: 'center' }}>
-      <Text style={{ color: '#FFFFFF', fontSize: 13 }}>{name}</Text>
-      <Text style={{ ...display, color: '#FFFFFF', fontSize: 52, lineHeight: 56 }}>{value}</Text>
-    </View>
+      <Text style={{ color: primary ? ON_ORANGE : '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{label}</Text>
+    </Pressable>
   );
 }

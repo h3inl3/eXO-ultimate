@@ -38,7 +38,9 @@ export function TeamSwitcher({ teams, current }: { teams: Array<{ id: string; na
     <form action={switchTeam}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--muted)' }}>
         Team
+        {/* key: React's post-submit form reset would put the old team back. */}
         <select
+          key={current}
           name="teamId"
           defaultValue={current}
           onChange={(e) => e.currentTarget.form?.requestSubmit()}

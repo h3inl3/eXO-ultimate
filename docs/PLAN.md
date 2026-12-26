@@ -57,7 +57,7 @@ A game is stored as an append-only list of events, e.g. `pull → pass → pass 
 - Each event gets a client-generated UUID, so writes are idempotent.
 - Events are stored on the device: SQLite (`expo-sqlite`) on mobile, IndexedDB on web.
 - `POST /v1/games/:id/events/batch` uploads when signal is available. Duplicates are ignored. Undone events go in the same request's `removed` list; `seq` runs 0, 1, 2… with no gaps, and the server answers 409 when a device is out of step (it then reloads the log).
-- **One scorekeeper device per game** holds a claim on it, avoiding merge conflicts. A coach can hand the claim over. Other users watch live via `GET /v1/games/:id/stream` (SSE).
+- **One scorekeeper device per game** holds a claim on it, avoiding merge conflicts. A coach can hand the claim over. Other users follow live by polling `GET /v1/games/:id/events` and replaying the log. Not SSE: the API's host ends every request after 30 seconds.
 
 ### 3.3 Scoring state machine (in `packages/shared`)
 ```
@@ -139,7 +139,7 @@ Plays are stored as a vector JSON document with **normalized field coordinates (
 ```
 
 - **Rendering:** SVG on both: plain SVG on web, `react-native-svg` on mobile.
-- **Editing:** drag tokens, draw cuts and throws, pinch-zoom.
+- **Editing:** drag tokens, draw cuts and throws. Lines snap to a straight line, a curve or a V.
 - **Live sideline sketching** works offline; the sketch can be saved to the playbook or discarded.
 - **Concurrent edits:** an optimistic `version` field guards against conflicts.
 
@@ -150,7 +150,7 @@ Plays are stored as a vector JSON document with **normalized field coordinates (
 | Teams | `GET/POST /teams`, `GET/PATCH /teams/:id`, `GET/POST/PATCH/DELETE /teams/:id/members` |
 | Roster | `GET/POST /teams/:id/players`, `PATCH/DELETE /players/:id`, `POST /players/:id/invite`, `POST /invites/:code/accept` |
 | Seasons | `GET/POST /teams/:id/seasons`, `PATCH /seasons/:id`, `GET/PUT /seasons/:id/roster`, `GET/PUT /seasons/:id/lines` |
-| Games | `GET/POST /seasons/:id/games`, `POST /seasons/:id/games/import`, `PATCH/DELETE /games/:id`, `POST /games/:id/claim`, `POST /games/:id/events/batch`, `GET /games/:id/events`, `GET /games/:id/stream`, `GET /games/:id/summary` |
+| Games | `GET/POST /seasons/:id/games`, `POST /seasons/:id/games/import`, `PATCH/DELETE /games/:id`, `POST /games/:id/claim`, `POST /games/:id/events/batch`, `GET /games/:id/events`, `GET /games/:id/summary` |
 | Stats | `GET /seasons/:id/stats`, `GET /players/:id/stats` |
 | Plays | `GET/POST /teams/:id/plays`, `GET/PATCH/DELETE /plays/:id` |
 
@@ -176,6 +176,31 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 **Total:** about 4.5–5.5 months to the first store release.
 
+### Phase 6 slices
+
+Each slice is its own pull request, or API, web and mobile requests where it is large.
+
+| # | Slice | Done when |
+|--:|-------|-----------|
+| 6.1 | **Live view and real Home** | Anyone on the team can follow a live game on web and mobile; Home shows the team's own games and leaders, and `SAMPLE` is deleted |
+| 6.2 | **Account and store rules** | Users can delete their account in the app and on the web; privacy and support pages are public; old app versions are told to update |
+| 6.3 | **Store-ready builds** | Icon and splash, Sentry, production builds checked on a real iPhone and a real Android phone |
+| 6.4 | **Team beta** | The team uses it at a practice through TestFlight and a Play closed test |
+| 6.5 | **Push** | Members can opt in to "game started" and "final score"; scoring fixes from the beta are in |
+| 6.6 | **Submit** | Both store listings are approved |
+
+- **6.1 Live view:** poll about every 10 seconds, only while the screen is visible and the game is live. Fetch the whole log each time, since undo deletes events. Show when the last event arrived, because the scorer may have no signal. Never write a viewer's copy into the phone's scoring log. "Resume scoring" is for scorers; players get "Follow live".
+- **6.2 Account deletion:**
+  - Delete the database rows first and the Cognito user last, so a failed attempt can be retried.
+  - `player_invites.accepted_by` has no delete rule and would block it (needs a migration). Clear `players.email` and the data cached on the phone too.
+  - Roster entries and stats stay with the team, unlinked from the account.
+  - Someone who is a team's only member deletes the team with the account. A sole owner with other members must first hand over the team or delete it; there is no delete-team route yet.
+- **6.2 Update check:** `/v1/meta` returns a minimum version, but no client reads it. It has to be in the first store build, because it can't be added to installed apps later.
+- **6.3 Builds:** the repo is public, so push keys, service-account files and the reviewers' demo login stay out of it. The app id `com.exoultimate.app` is permanent once released. Decide whether to support iPad (`supportsTablet` is on, so it needs testing and screenshots).
+- **6.5 Push:** not needed for store approval. Store device tokens per user and remove them on sign-out. Send once per game, so late offline uploads and undoing the end of a game don't repeat it.
+
+**Later:** pinch-zoom in the play editor, emailed invites, public links to live games.
+
 ## 9. Testing
 
 - **Unit tests:** `packages/shared` (state machine, stats).
@@ -191,5 +216,6 @@ Every route is team-scoped and authorized by `TeamMember.role`:
 
 ## 11. TODO
 
-- [ ] **Field-test the stat-keeper UI at a practice.** Planned before Phase 3, deferred on 2026-12-11 to a later phase. Expect changes to the scoring screen afterwards.
-- [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Cost is about $9/month plus $0.60 per million requests and log storage.
+- [ ] **Field-test the stat-keeper UI at a practice.** Planned before Phase 3, deferred on 2026-12-11 to a later phase. Expect changes to the scoring screen afterwards. Now part of 6.4.
+- [ ] **Open the Apple and Google developer accounts** (owner). Needed for 6.3 and 6.4. Exoteric, LLC is due to be registered in January 2027; open them in its name after that, which needs a D-U-N-S number. A new personal Google account must run a closed test with 12 testers for 14 days before release.
+- [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Wait until 6.1 has been live for a week, since polling changes the traffic. Cost is about $9/month plus $0.60 per million requests and log storage.
