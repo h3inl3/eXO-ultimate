@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { error, me, member, memberAdd, memberUpdate, team, teamCreate, teamUpdate, teamWithRole, type Role } from '@exo/shared';
 import { idParam, json } from '../openapi.ts';
 import { db } from '../db/client.ts';
 import { players, teamMembers, teams, users } from '../db/schema.ts';
-import { HttpError, isStaff, requireRole } from '../auth.ts';
+import { deleteSignIn, HttpError, isStaff, requireRole } from '../auth.ts';
 
 const memberParams = json(z.object({ id: z.uuid(), userId: z.uuid() }));
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -38,6 +38,42 @@ export async function teamRoutes(app: FastifyInstance) {
   app.get('/v1/me', { schema: { tags: ['me'], response: { 200: json(me, 'output') } } }, async (req) => {
     const [u] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, req.userId));
     return u;
+  });
+
+  // Deletes the account. Roster spots and stats stay with their team, unlinked.
+  // Our rows go first and the sign-in last, so a failed attempt can simply be repeated.
+  app.delete('/v1/me', {
+    schema: { tags: ['me'], response: { 204: { type: 'null' }, 409: json(error), 502: json(error) } },
+  }, async (req, reply) => {
+    const subject = await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, req.userId)).for('update');
+      if (!user) return null; // a second tap got here first
+      const mine = tx.select({ id: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.userId, user.id));
+      // Locking the teams holds off anyone joining; locking the members, any role change.
+      const myTeams = await tx.select({ id: teams.id, name: teams.name }).from(teams).where(inArray(teams.id, mine)).orderBy(teams.id).for('update');
+      const ids = myTeams.map((t) => t.id);
+      const members = await tx.select().from(teamMembers).where(inArray(teamMembers.teamId, ids)).for('update');
+      const others = (id: string) => members.filter((m) => m.teamId === id && m.userId !== user.id);
+      const stuck = myTeams.filter((t) => others(t.id).length > 0 && !others(t.id).some((m) => m.role === 'owner'));
+      if (stuck.length) {
+        throw new HttpError(409, `Make someone else an owner first, or remove the other members: ${stuck.map((t) => t.name).join(', ')}`);
+      }
+      const alone = ids.filter((id) => others(id).length === 0);
+      await tx.delete(teams).where(inArray(teams.id, alone));
+      // By address too: leaving a team unlinks the roster spot but keeps the email on it.
+      await tx.update(players).set({ email: null }).where(or(eq(players.userId, user.id), sql`lower(${players.email}) = lower(${user.email})`));
+      await tx.delete(users).where(eq(users.id, user.id));
+      return user.authSubject;
+    });
+    if (subject) {
+      await deleteSignIn(subject).catch((e) => {
+        req.log.error(e);
+        throw new HttpError(502, 'Your data is deleted, but your sign-in is not. Please try again.');
+      });
+      // Another request may have re-created the row before the sign-in was gone.
+      await db.delete(users).where(eq(users.authSubject, subject));
+    }
+    return reply.code(204).send();
   });
 
   // Teams the current user belongs to, with their role on each (drives the team switcher).

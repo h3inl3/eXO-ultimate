@@ -217,6 +217,7 @@ Resources:
       UserPoolTier: ESSENTIALS          # managed login v2; free up to 10k MAU
       DeletionProtection: ACTIVE
       UsernameAttributes: [email]       # fixed at creation
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }  # sign-up is closed until the team beta (docs/PLAN.md, 6.4)
       AutoVerifiedAttributes: [email]
       # A changed email only takes effect once verified (the API trusts verified emails only).
       UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: [email] }
@@ -312,6 +313,13 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !GetAtt Database.MasterUserSecret.SecretArn
+        - PolicyName: delete-own-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cognito-idp:AdminDeleteUser
+                Resource: !GetAtt UserPool.Arn
 
   ApiFunction:
     Type: AWS::Lambda::WebFunction
@@ -345,6 +353,7 @@ Resources:
           MIGRATE_ON_START: 'true'
           MIGRATIONS_DIR: /var/task/drizzle
           COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_DELETE_USERS: 'true'     # DELETE /v1/me also removes the sign-in
           COGNITO_CLIENT_IDS: !Sub ${WebClient},${MobileClient}
           COGNITO_DOMAIN: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
 

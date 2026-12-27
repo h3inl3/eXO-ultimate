@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { GameCreate, PlayDiagram, SeasonRules } from '@exo/shared';
-import { COOKIE, api, config } from '../lib/session';
+import { COOKIE, api, config, logoutUrl } from '../lib/session';
 
 /** What a form shows after submitting. */
 export type Result = { error?: string; message?: string; link?: string } | null;
@@ -215,4 +215,13 @@ export async function deletePlay(_: Result, f: FormData): Promise<Result> {
   if (res.error) return done(res);
   revalidatePath('/playbook');
   redirect('/playbook');
+}
+
+export async function deleteAccount(_: Result, f: FormData): Promise<Result> {
+  if (!f.has('sure')) return { error: 'Tick the box to confirm.' };
+  const res = await (await client()).DELETE('/v1/me');
+  if (!res.response.ok) return done({ error: res.error || {} }); // an empty error body is still an error
+  const jar = await cookies();
+  for (const name of [COOKIE.access, COOKIE.refresh, COOKIE.team]) jar.delete(name);
+  redirect(logoutUrl());
 }

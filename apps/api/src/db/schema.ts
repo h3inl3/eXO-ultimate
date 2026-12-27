@@ -64,7 +64,8 @@ export const playerInvites = pgTable('player_invites', {
   code: text('code').primaryKey(),
   playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
   expiresAt: ts('expires_at').notNull(),
-  acceptedBy: uuid('accepted_by').references(() => users.id),
+  // Not 'set null': that would make a used code valid again.
+  acceptedBy: uuid('accepted_by').references(() => users.id, { onDelete: 'cascade' }),
   createdAt: created(),
 });
 

@@ -1,15 +1,15 @@
 import Fastify from 'fastify';
 import { ZodError } from 'zod';
-import { IllegalEventError } from '@exo/shared';
+import { IllegalEventError, meta } from '@exo/shared';
 import { HttpError, registerAuth } from './auth.ts';
 import { teamRoutes } from './routes/teams.ts';
 import { playerRoutes } from './routes/players.ts';
 import { gameRoutes } from './routes/games.ts';
 import { seasonRoutes } from './routes/seasons.ts';
 import { playRoutes } from './routes/plays.ts';
-import { registerOpenApi } from './openapi.ts';
+import { json, registerOpenApi } from './openapi.ts';
 
-/** Clients below this version get a 426 and show an "update the app" screen. */
+/** Mobile apps below this version show only an "update the app" screen. Raise it once the new version is in the stores. */
 const MIN_CLIENT_VERSION = '0.1.0';
 
 export function buildApp() {
@@ -26,7 +26,7 @@ export function buildApp() {
   registerOpenApi(app);
 
   app.get('/health', { schema: { hide: true } }, async () => ({ ok: true }));
-  app.get('/v1/meta', { schema: { tags: ['meta'], security: [] } }, async () => ({ minClientVersion: MIN_CLIENT_VERSION }));
+  app.get('/v1/meta', { schema: { tags: ['meta'], security: [], response: { 200: json(meta, 'output') } } }, async () => ({ minClientVersion: MIN_CLIENT_VERSION }));
 
   registerAuth(app);
   app.register(teamRoutes);
