@@ -1,4 +1,4 @@
-import { Info, SupportLink } from '../info';
+import { Info } from '../info';
 
 export const metadata = { title: 'Privacy · eXO Ultimate' };
 
@@ -6,7 +6,7 @@ export const metadata = { title: 'Privacy · eXO Ultimate' };
 export default function Privacy() {
   return (
     <Info title="Privacy policy">
-      <p>Last updated December 26, 2026. This covers the eXO Ultimate website and mobile app (“eXO”, “we”).</p>
+      <p>Last updated December 27, 2026. This covers the eXO Ultimate website and mobile app (“eXO”, “we”).</p>
       <h2>What we store</h2>
       <ul>
         <li><strong>Your account:</strong> your email address, your name if you give one, and your password in a scrambled form we can’t read.</li>
@@ -28,11 +28,8 @@ export default function Privacy() {
       <h2>Your choices</h2>
       <ul>
         <li><a href="/delete-account">Delete your account</a> at any time. That page lists what is deleted and what stays with your team.</li>
-        <li>On a roster without an account? Ask the coach to change or remove your details, or write to us.</li>
-        <li>To get a copy of your data or correct it, write to us.</li>
+        <li>On a roster without an account? Ask the coach to change or remove your details.</li>
       </ul>
-      <h2>Contact</h2>
-      <p><SupportLink /></p>
     </Info>
   );
 }

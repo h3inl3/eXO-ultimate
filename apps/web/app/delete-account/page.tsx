@@ -1,6 +1,6 @@
 import { session } from '../../lib/session';
 import { deleteAccount } from '../actions';
-import { Info, SupportLink } from '../info';
+import { Info } from '../info';
 import { btn } from '../styles';
 import { ActionForm } from '../ui';
 
@@ -36,7 +36,7 @@ export default async function DeleteAccount() {
       ) : (
         <p><a href="/auth/login?returnTo=/delete-account">Sign in to delete your account</a></p>
       )}
-      <p>Can’t sign in? Write to <SupportLink /> from the address you signed up with.</p>
+      <p>Can’t sign in? Choose “Forgot your password?” on the sign-in page.</p>
     </Info>
   );
 }
