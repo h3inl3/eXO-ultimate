@@ -144,8 +144,9 @@ function SignedOut() {
         href="/auth/login"
         style={{ ...btn, alignSelf: 'start', background: 'var(--orange)', color: ON_ORANGE, fontWeight: 700 }}
       >
-        Sign in or create an account
+        Sign in
       </a>
+      <p style={{ margin: 0, color: 'var(--muted)' }}>New accounts are closed for now.</p>
     </div>
   );
 }

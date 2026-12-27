@@ -53,7 +53,8 @@ export function Welcome() {
       ) : (
         <View style={{ gap: 16 }}>
           <Text style={{ color: t.muted, fontSize: 16 }}>Rosters, seasons, live stats and a playbook.</Text>
-          <Button label="Sign in or create an account" primary disabled={busy} onPress={() => run(signIn)} />
+          <Button label="Sign in" primary disabled={busy} onPress={() => run(signIn)} />
+          <Text style={{ color: t.muted, fontSize: 16 }}>New accounts are closed for now.</Text>
         </View>
       )}
       {error && <Notice>{error}</Notice>}

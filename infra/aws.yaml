@@ -217,6 +217,7 @@ Resources:
       UserPoolTier: ESSENTIALS          # managed login v2; free up to 10k MAU
       DeletionProtection: ACTIVE
       UsernameAttributes: [email]       # fixed at creation
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }  # sign-up is closed until the team beta (docs/PLAN.md, 6.4)
       AutoVerifiedAttributes: [email]
       # A changed email only takes effect once verified (the API trusts verified emails only).
       UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: [email] }
