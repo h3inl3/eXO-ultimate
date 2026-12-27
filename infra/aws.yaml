@@ -312,6 +312,13 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !GetAtt Database.MasterUserSecret.SecretArn
+        - PolicyName: delete-own-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cognito-idp:AdminDeleteUser
+                Resource: !GetAtt UserPool.Arn
 
   ApiFunction:
     Type: AWS::Lambda::WebFunction
@@ -345,6 +352,7 @@ Resources:
           MIGRATE_ON_START: 'true'
           MIGRATIONS_DIR: /var/task/drizzle
           COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_DELETE_USERS: 'true'     # DELETE /v1/me also removes the sign-in
           COGNITO_CLIENT_IDS: !Sub ${WebClient},${MobileClient}
           COGNITO_DOMAIN: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
 

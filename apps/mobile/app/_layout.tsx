@@ -4,9 +4,11 @@ import { AppState, Text } from 'react-native';
 import { SessionProvider, useSession } from '../src/session';
 import { syncAll } from '../src/sync';
 import { Loading } from '../src/ui';
+import { UpdateRequired, useOutdated } from '../src/UpdateRequired';
 import { Welcome } from '../src/Welcome';
 
 export default function RootLayout() {
+  if (useOutdated()) return <UpdateRequired />;
   return (
     <SessionProvider>
       <Gate />
@@ -45,6 +47,7 @@ function Gate() {
       <Stack.Screen name="season" options={modal('Season')} />
       <Stack.Screen name="game" options={modal('Game')} />
       <Stack.Screen name="season-roster" options={modal('Season roster')} />
+      <Stack.Screen name="account" options={modal('Account')} />
     </Stack>
   );
 }

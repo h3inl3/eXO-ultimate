@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DIVISIONS } from '@exo/shared';
+import { Account } from './Account';
 import { api, useSession } from './session';
 import { useTheme } from './theme';
 import { Button, Choice, Field, Notice, apiError } from './ui';
@@ -10,7 +11,7 @@ import { Button, Choice, Field, Notice, apiError } from './ui';
 export function Welcome() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { status, signIn, signOut, reload, setTeam } = useSession();
+  const { status, signIn, reload, setTeam } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -47,7 +48,7 @@ export function Welcome() {
             onChange={setDivision}
           />
           <Button label="Create team" primary disabled={busy || !name.trim()} onPress={() => run(createTeam)} />
-          <Button label="Sign out" onPress={signOut} />
+          <Account />
         </View>
       ) : (
         <View style={{ gap: 16 }}>

@@ -8,12 +8,13 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createApiClient } from '@exo/api-client';
-import { forget, load, save } from './store';
+import { forget, forgetAll, load, save } from './store';
+import { apiError } from './ui';
 
 WebBrowser.maybeCompleteAuthSession();
 
 // Public values; EXPO_PUBLIC_* in apps/mobile/.env.local overrides them for local work.
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.exoteric.llc';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.exoteric.llc';
 const DOMAIN = process.env.EXPO_PUBLIC_COGNITO_DOMAIN ?? 'https://exo-709664800643.auth.us-east-2.amazoncognito.com';
 const CLIENT_ID = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID ?? '4t67itkf2m3sesi801jn4ou92l';
 /** Web app origin, for invite links (players accept them in any browser). */
@@ -66,6 +67,8 @@ type Session = {
   team: Team | null;
   signIn: () => Promise<string | null>;
   signOut: () => Promise<void>;
+  /** Null once the account is gone, otherwise what went wrong. */
+  deleteAccount: () => Promise<string | null>;
   setTeam: (id: string) => void;
   reload: () => Promise<void>;
 };
@@ -140,6 +143,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    const res = await api.DELETE('/v1/me').catch(() => null);
+    if (!res) return 'Could not reach the server. Try again when you have signal.';
+    // The status, not `error`: an empty error body leaves that unset, and this wipes the phone.
+    if (!res.response.ok) return apiError(res.error);
+    await signOut();
+    forgetAll();
+    return null;
+  }, [signOut]);
+
   const setTeam = useCallback((id: string) => {
     setTeamId(id);
     SecureStore.setItemAsync(KEY.team, id);
@@ -147,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const team = teams.find((t) => t.id === teamId) ?? teams[0] ?? null;
   return (
-    <Ctx.Provider value={{ status, me, teams, team, signIn, signOut, setTeam, reload }}>
+    <Ctx.Provider value={{ status, me, teams, team, signIn, signOut, deleteAccount, setTeam, reload }}>
       {children}
     </Ctx.Provider>
   );

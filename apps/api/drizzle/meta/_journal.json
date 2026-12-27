@@ -15,6 +15,13 @@
       "when": 1795788478786,
       "tag": "0001_volatile_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798327629358,
+      "tag": "0002_unusual_switch",
+      "breakpoints": true
     }
   ]
 }

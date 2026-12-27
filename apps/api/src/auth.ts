@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
+import { AdminDeleteUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import type { Role } from '@exo/shared';
 import { db } from './db/client.ts';
 import { teamMembers, users } from './db/schema.ts';
@@ -27,6 +28,21 @@ const poolId = process.env.COGNITO_USER_POOL_ID;
 export const cognito = poolId
   ? CognitoJwtVerifier.create({ userPoolId: poolId, tokenUse: 'access', clientId: (process.env.COGNITO_CLIENT_IDS ?? '').split(',') })
   : undefined;
+
+// Off unless the stack turns it on: a local API can share the real user pool, and must not delete from it.
+const cognitoAdmin = poolId && process.env.COGNITO_DELETE_USERS === 'true'
+  ? new CognitoIdentityProviderClient({ region: poolId.split('_')[0], maxAttempts: 2 })
+  : undefined;
+
+/** Deletes the user's sign-in. Succeeds if it is already gone, so a failed attempt can be repeated. */
+export async function deleteSignIn(subject: string) {
+  if (!cognitoAdmin || subject.startsWith('dev|')) return;
+  await cognitoAdmin
+    .send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: subject }), { abortSignal: AbortSignal.timeout(10_000) })
+    .catch((e: Error) => {
+      if (e.name !== 'UserNotFoundException') throw e;
+    });
+}
 
 type Profile = { email: string; name?: string };
 

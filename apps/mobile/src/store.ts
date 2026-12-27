@@ -10,6 +10,8 @@ export function load<T>(key: string): T | null {
 }
 export const save = (key: string, value: unknown) => Storage.setItemSync(key, JSON.stringify(value));
 export const forget = (key: string) => void Storage.removeItemSync(key);
+/** Everything, including games that never uploaded. Only for a deleted account. */
+export const forgetAll = () => Storage.clearSync();
 
 export function deviceId(): string {
   const saved = load<string>('device');

@@ -22,7 +22,7 @@ const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', min
 export default function Home() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { team, teams, me, setTeam, signOut } = useSession();
+  const { team, teams, me, setTeam } = useSession();
   const staff = isStaff(team!.role);
   const { seasons, season, shown, loading, error, load } = useSeason(pickCurrent);
   const [pulled, setPulled] = useState(false); // the spinner is only for a pull, not every visit
@@ -37,11 +37,6 @@ export default function Home() {
     Alert.alert('Switch team', undefined, [
       ...teams.map((x) => ({ text: x.id === team!.id ? `✓ ${x.name}` : x.name, onPress: () => setTeam(x.id) })),
       { text: 'Cancel', style: 'cancel' as const },
-    ]);
-  const account = () =>
-    Alert.alert(me!.name ?? 'Account', me!.email, [
-      { text: 'Sign out', style: 'destructive', onPress: signOut },
-      { text: 'Cancel', style: 'cancel' },
     ]);
   const gamesTab: Href = season ? { pathname: '/games', params: { season: season.id } } : '/games';
   const actions: Array<[string, Icon, string, string, Href]> = [
@@ -104,7 +99,7 @@ export default function Home() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Account"
-          onPress={account}
+          onPress={() => router.push('/account')}
           style={{
             ...card,
             width: 48,

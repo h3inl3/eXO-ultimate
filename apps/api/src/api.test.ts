@@ -2,17 +2,20 @@
 import { after, before, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSign, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 
 const POOL = 'us-east-2_TestPool';
 process.env.DEV_AUTH = 'true';
 process.env.COGNITO_USER_POOL_ID = POOL;
 process.env.COGNITO_CLIENT_IDS = 'web-client,mobile-client';
+process.env.COGNITO_DELETE_USERS = 'true'; // the client's `send` is mocked wherever it's reached
 process.env.COGNITO_DOMAIN = 'https://auth.example.test';
 
+const { CognitoIdentityProviderClient } = await import('@aws-sdk/client-cognito-identity-provider');
 const { buildApp } = await import('./app.ts');
 const { cognito } = await import('./auth.ts');
 const { db, sql } = await import('./db/client.ts');
-const { gameEvents, users } = await import('./db/schema.ts');
+const { gameEvents, teams, users } = await import('./db/schema.ts');
 const { migrateWithLock } = await import('./db/migrate.ts');
 
 const app = buildApp();
@@ -196,6 +199,32 @@ describe('cognito tokens', () => {
     assert.equal((await get(token({ ...claims, client_id: 'someone-else' }))).statusCode, 401);
     assert.equal((await get(token({ ...claims, exp: now - 10 }))).statusCode, 401);
     assert.equal((await get('not.a.jwt')).statusCode, 401);
+  });
+
+  test('deleting an account removes the sign-in, and can be repeated after a failure', async () => {
+    const c = { ...claims, sub: randomUUID() };
+    const email = `${c.sub}@example.com`;
+    const userInfo = mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ sub: c.sub, email, email_verified: true })));
+    const fail = (name: string) => async () => { throw Object.assign(new Error(name), { name }); };
+    const send = mock.method(CognitoIdentityProviderClient.prototype, 'send', fail('InternalErrorException') as never);
+    const del = () => app.inject({ method: 'DELETE', url: '/v1/me', headers: { authorization: `Bearer ${token(c)}` } });
+    const rows = () => db.select().from(users).where(eq(users.authSubject, c.sub));
+    try {
+      assert.equal((await del()).statusCode, 502);
+      assert.equal((await rows()).length, 0);
+
+      // Another request re-creates the row while the sign-in is being deleted.
+      send.mock.mockImplementation((async () => { await get(token(c)); }) as never);
+      assert.equal((await del()).statusCode, 204);
+      assert.deepEqual((send.mock.calls.at(-1)!.arguments[0] as { input: object }).input, { UserPoolId: POOL, Username: c.sub });
+      assert.equal((await rows()).length, 0);
+
+      send.mock.mockImplementation(fail('UserNotFoundException') as never);
+      assert.equal((await del()).statusCode, 204, 'already gone counts as deleted');
+    } finally {
+      send.mock.restore();
+      userInfo.mock.restore();
+    }
   });
 
   test('first sight fetches the profile and requires a verified email', async () => {
@@ -451,5 +480,56 @@ describe('plays', () => {
 
     const race = await Promise.all([save({ name: 'a', version: 3 }), save({ name: 'b', version: 3 })]);
     assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  });
+});
+
+describe('account deletion', () => {
+  const newTeam = async (as: string, name: string) => (await call(as, 'POST', '/v1/teams', { name, division: 'open' })).body.id as string;
+  const add = async (as: string, team: string, who: string, role: string) => {
+    await meId(who);
+    assert.equal((await call(as, 'POST', `/v1/teams/${team}/members`, { email: `${u(who)}@dev.local`, role })).status, 201);
+  };
+
+  test('a lone member takes the team along; a sole owner with others is refused and loses nothing', async () => {
+    const id = await meId('downer');
+    const solo = await newTeam('downer', 'Solo');
+    const shared = await newTeam('downer', 'Shared Squad');
+    await add('downer', shared, 'dcoach', 'coach');
+
+    const refused = await call('downer', 'DELETE', '/v1/me');
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /Shared Squad$/);
+    assert.equal(await meId('downer'), id);
+    assert.equal((await call('downer', 'GET', `/v1/teams/${solo}`)).status, 200, 'nothing was deleted');
+
+    const coach = await meId('dcoach');
+    assert.equal((await call('downer', 'PATCH', `/v1/teams/${shared}/members/${coach}`, { role: 'owner' })).status, 200);
+    assert.equal((await call('downer', 'DELETE', '/v1/me')).status, 204);
+    assert.equal((await db.select().from(teams).where(eq(teams.id, solo))).length, 0);
+    assert.deepEqual((await call('dcoach', 'GET', `/v1/teams/${shared}/members`)).body.map((m: { role: string }) => m.role), ['owner']);
+    assert.notEqual(await meId('downer'), id, 'signing in again starts a new account');
+  });
+
+  test('two owners leaving at once never strand a team', async () => {
+    const team = await newTeam('race1', 'Race');
+    await add('race1', team, 'race2', 'owner');
+    await add('race1', team, 'race3', 'player');
+    const res = await Promise.all([call('race1', 'DELETE', '/v1/me'), call('race2', 'DELETE', '/v1/me')]);
+    assert.deepEqual(res.map((r) => r.status).sort(), [204, 409]);
+  });
+
+  test("a player's roster spot stays without their email, and the used invite stays used", async () => {
+    const team = await newTeam('dkeep', 'Keepers');
+    const email = `${u('dplayer')}@dev.local`;
+    const player = (await call('dkeep', 'POST', `/v1/teams/${team}/players`, { name: 'Pat', email: 'other@example.com' })).body;
+    const old = (await call('dkeep', 'POST', `/v1/teams/${team}/players`, { name: 'Old spot', email: email.toUpperCase() })).body;
+    const { code } = (await call('dkeep', 'POST', `/v1/players/${player.id}/invite`)).body;
+    assert.equal((await call('dplayer', 'POST', '/v1/invites/accept', { code })).status, 200);
+
+    assert.equal((await call('dplayer', 'DELETE', '/v1/me')).status, 204);
+    const spots = (await call('dkeep', 'GET', `/v1/teams/${team}/players`)).body as Array<{ id: string; email: string | null; userId: string | null }>;
+    assert.deepEqual(spots.map((p) => p.id).sort(), [player.id, old.id].sort());
+    assert.ok(spots.every((p) => p.email === null && p.userId === null));
+    assert.equal((await call('dplayer', 'POST', '/v1/invites/accept', { code })).status, 404);
   });
 });

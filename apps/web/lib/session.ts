@@ -13,6 +13,12 @@ export const config = () => ({
 export const COOKIE = { access: 'exo_at', refresh: 'exo_rt', oauth: 'exo_oauth', team: 'exo_team' } as const;
 export const cookieOpts = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' } as const;
 
+/** Ends Cognito's own browser session, then returns to the app. */
+export function logoutUrl() {
+  const { app, domain, clientId } = config();
+  return `${domain}/logout?${new URLSearchParams({ client_id: clientId, logout_uri: `${app}/` })}`;
+}
+
 /** Posts a form to Cognito's token endpoint. */
 export async function tokenRequest(params: Record<string, string>) {
   const { domain, clientId } = config();

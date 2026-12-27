@@ -111,6 +111,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   Sign in
                 </a>
               )}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', marginTop: 8 }}>
+                {[['/privacy', 'Privacy'], ['/support', 'Support'], ['/delete-account', 'Delete account']].map(([href, label]) => (
+                  <a key={href} href={href} style={{ display: 'flex', alignItems: 'center', minHeight: 44 }}>{label}</a>
+                ))}
+              </div>
             </div>
           </aside>
           <main

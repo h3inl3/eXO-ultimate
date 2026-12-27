@@ -221,3 +221,4 @@ export const playListItem = playFields.omit({ diagram: true }).extend({
 export const play = playListItem.extend({ diagram: playDiagram });
 export const gameImported = z.object({ created: z.int(), skipped: z.int() });
 export const error = z.object({ error: z.string() });
+export const meta = z.object({ minClientVersion: z.string() });
