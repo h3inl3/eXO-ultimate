@@ -227,7 +227,7 @@ Open work from the AWS review of 2026-12-29. IDs match the review report, which 
 
 **Before the team beta (6.4)**
 
-- [ ] **Locked daily backups (H2).** Copy the database daily to an AWS Backup vault in us-east-2. Start in governance mode, restore one copy, then lock it in compliance mode with short retention (about 14 days). After its grace period the lock can't be removed, and each copy costs money until it expires. Lock on by 2027-02-26.
+- [ ] **Lock the daily backups permanently (H2).** Daily copies have gone to the vault `exo-locked` (governance mode, 14 days) since 2026-12-29, and one restore has been tested. Left: switch to compliance mode by adding `ChangeableForDays` in `infra/aws.yaml`, by 2027-02-26. After that many days nobody can remove the lock, and each copy costs money until it expires.
 - [ ] **Sentry (M5).** Mobile first, then web, then the API, with no emails or player names in reports. Part of 6.3.
 - [ ] **Beta entry check (L15).** Before inviting the team, confirm that blocking is on, restore and rollback have been drilled, and the spend limit covers a full month.
 

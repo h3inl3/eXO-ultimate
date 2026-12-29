@@ -55,6 +55,17 @@ Migrations are not undone. The old code must work with the new tables, so add co
 3. **Untested:** point the API at it. In `infra/aws.yaml`, the endpoint in `DATABASE_URL`, `DB_SECRET_ARN` and the secret in `ApiRole` all come from `Database`; replace them with the restored instance's values and update the stack.
 4. Sign in and check the data. Keep the old instance until then.
 
+**Older than 7 days, or the database and its own backups are gone:** use a daily copy from the locked vault `exo-locked`, kept for 14 days. List the copies, then restore one in place of step 1:
+
+```bash
+aws rds describe-db-snapshots --snapshot-type awsbackup --query 'DBSnapshots[].[SnapshotCreateTime,DBSnapshotIdentifier]' --output text
+aws rds restore-db-instance-from-db-snapshot --db-instance-identifier exo-db-restored --db-snapshot-identifier <name from the list> \
+  --db-instance-class db.t4g.micro --no-publicly-accessible --deletion-protection \
+  --db-subnet-group-name <subnet group> --vpc-security-group-ids <security group>
+```
+
+The subnet group and security group are `DatabaseSubnetGroup` and `DatabaseSecurityGroup` in the stack's resources. This command can't set storage growth, so add `--max-allocated-storage 50` to step 2.
+
 **Sign-ins** live in Cognito, which has no backup. The user pool is kept if the stack is deleted; if the pool itself is lost, everyone needs a new account and invitation.
 
 ## Emergency switches
@@ -71,3 +82,4 @@ Migrations are not undone. The old code must work with the new tables, so add co
 | -------------------- | ---------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Restore the database | 2026-12-29 | 8 min until the data was restored, 21 min until available | Steps 1 and 2 worked on a separate copy. Not checked: the data inside it, and step 3 |
 | Roll back the API    | 2026-12-29 | 25 s until live, 34 s in all; 33 s to go forward again    | Worked, public requests answered. No migration was involved                          |
+| Restore from the locked vault | 2026-12-29 | 8 min to take the copy; 3 min until the data was restored, 7 min until available | The restore and step 2 worked on a separate copy. Not checked: the data inside it, and step 3 |
