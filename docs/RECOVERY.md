@@ -17,7 +17,7 @@ Signs: the site and API are down together, and commands that used to work say "A
 
 ## Bad API release: go back to the previous package
 
-The code bucket keeps each `function.zip` for 30 days after a newer one replaces it. For anything older, check out the old commit and package it again. List what is there, newest first:
+The code bucket keeps each `function.zip` for 30 days after a newer one replaces it. For anything older, check out the old `main` commit, run `pnpm install --frozen-lockfile` and package it again. List what is there, newest first:
 
 ```bash
 aws s3api list-object-versions --bucket "$(aws cloudformation describe-stacks --stack-name exo --query "Stacks[0].Outputs[?OutputKey=='CodeBucket'].OutputValue" --output text)" --prefix exo-api/function.zip --query 'Versions[].[LastModified,VersionId]' --output text
