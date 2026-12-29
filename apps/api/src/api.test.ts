@@ -37,6 +37,10 @@ after(async () => {
   await sql.end();
 });
 
+test('queries are cut off after 10 s', async () => {
+  assert.equal((await sql`show statement_timeout`)[0]?.statement_timeout, '10s');
+});
+
 test('auth: public routes open, everything else needs a user', async () => {
   assert.equal((await call(null, 'GET', '/health')).status, 200);
   assert.equal((await call(null, 'GET', '/v1/teams')).status, 401);

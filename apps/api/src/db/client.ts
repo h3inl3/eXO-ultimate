@@ -17,6 +17,8 @@ async function secretPassword() {
 }
 export const connectionOptions = secretArn ? { password: secretPassword } : {};
 
-export const sql = postgres(url, connectionOptions);
+// Fail fast instead of holding a connection after the 30 s request limit. Not in connectionOptions:
+// migrations share those and may take longer.
+export const sql = postgres(url, { ...connectionOptions, connect_timeout: 5, connection: { statement_timeout: 10_000 } });
 export const db = drizzle(sql, { schema });
 export type Db = typeof db;
