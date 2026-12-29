@@ -8,3 +8,4 @@ export * from './theme.ts';
 export * from './scoring/log.ts';
 export * from './scoring/live.ts';
 export * from './version.ts';
+export * from './scoring/field.ts';

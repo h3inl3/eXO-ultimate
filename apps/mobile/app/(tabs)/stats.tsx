@@ -8,7 +8,7 @@ import { load as stored, save, type Season, type StatsData } from '../../src/sto
 import { pct, SORTS, StatRows, teamTiles, Tiles } from '../../src/StatRows';
 import { syncAll } from '../../src/sync';
 import { useTheme } from '../../src/theme';
-import { Choice, Notice, apiError } from '../../src/ui';
+import { Choice, Notice, Title, apiError } from '../../src/ui';
 
 export default function Stats() {
   const t = useTheme();
@@ -72,7 +72,7 @@ export default function Stats() {
       contentContainerStyle={{ paddingTop: insets.top + 12, padding: 20, gap: 16 }}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
-      <Text style={{ color: t.text, fontSize: 28, fontWeight: '700' }}>Stats</Text>
+      <Title>Stats</Title>
       {error && <Notice>{error}</Notice>}
       {seasons?.length === 0 && <Text style={{ color: t.muted }}>No seasons yet.</Text>}
       {seasons && seasons.length > 1 && (

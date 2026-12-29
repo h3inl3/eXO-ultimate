@@ -1,8 +1,9 @@
 import { Stack, router } from 'expo-router';
 import { useEffect } from 'react';
-import { AppState, Text } from 'react-native';
+import { AppState, Pressable, Text } from 'react-native';
 import { SessionProvider, useSession } from '../src/session';
 import { syncAll } from '../src/sync';
+import { useTheme } from '../src/theme';
 import { Loading } from '../src/ui';
 import { UpdateRequired, useOutdated } from '../src/UpdateRequired';
 import { Welcome } from '../src/Welcome';
@@ -16,17 +17,17 @@ export default function RootLayout() {
   );
 }
 
-const modal = (title: string) => ({
-  title,
-  presentation: 'modal' as const,
-  headerLeft: () => (
-    <Text accessibilityRole="button" onPress={() => router.back()} style={{ color: '#0B5FA5', fontSize: 17, padding: 8 }}>
-      Cancel
-    </Text>
-  ),
-});
+function Cancel() {
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
+      <Text maxFontSizeMultiplier={1.3} style={{ color: useTheme().link, fontSize: 17 }}>Cancel</Text>
+    </Pressable>
+  );
+}
+const modal = (title: string) => ({ title, presentation: 'modal' as const, headerLeft: () => <Cancel /> });
 
 function Gate() {
+  const t = useTheme();
   const { status, team } = useSession();
   // Uploads anything scored offline as soon as the app is back, whichever screen it opens on.
   useEffect(() => {
@@ -38,7 +39,14 @@ function Gate() {
   if (status === 'loading') return <Loading />;
   if (status === 'signedOut' || !team) return <Welcome />;
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: t.surface },
+        headerTintColor: t.link,
+        headerTitleStyle: { color: t.text },
+        contentStyle: { backgroundColor: t.bg },
+      }}
+    >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="score" options={{ title: 'Scoring' }} />
       <Stack.Screen name="box" options={{ title: 'Box score', headerBackTitle: 'Back' }} />

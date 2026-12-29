@@ -6,7 +6,7 @@ import { nextBatch } from '@exo/shared';
 import { isStaff, useSession } from '../../src/session';
 import { readLog, type Season } from '../../src/store';
 import { useTheme } from '../../src/theme';
-import { Button, Choice, Notice } from '../../src/ui';
+import { Button, Choice, Notice, Title, useBigText } from '../../src/ui';
 import { useSeason } from '../../src/useSeason';
 
 const when = (iso: string) =>
@@ -15,6 +15,7 @@ const when = (iso: string) =>
 export default function Games() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const big = useBigText();
   const { team } = useSession();
   const staff = isStaff(team!.role);
   const scorer = team!.role !== 'player';
@@ -29,7 +30,7 @@ export default function Games() {
   const card = { backgroundColor: t.surface, borderColor: t.line, borderWidth: 1, borderRadius: 16 } as const;
   const row = { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 8 } as const;
   const heading = { color: t.text, fontSize: 20, fontWeight: '700' } as const;
-  const header = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 } as const;
+  const header = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 } as const;
   const open = (href: Href) => () => router.push(href);
 
   return (
@@ -39,7 +40,7 @@ export default function Games() {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
       <View style={header}>
-        <Text style={{ color: t.text, fontSize: 28, fontWeight: '700' }}>Games</Text>
+        <Title>Games</Title>
         {staff && <Button label="New season" onPress={open('/season')} />}
       </View>
       {error && <Notice>{error}</Notice>}
@@ -67,8 +68,8 @@ export default function Games() {
             {shown?.games.length === 0 && <Text style={{ color: t.muted, padding: 16 }}>No games yet.</Text>}
             {shown?.games.map((g, i) => {
               const content = (
-                <View style={{ ...row, borderTopWidth: i ? 1 : 0, borderTopColor: t.line, opacity: g.status === 'cancelled' ? 0.55 : 1 }}>
-                  <View style={{ flex: 1 }}>
+                <View style={{ ...row, flexWrap: big ? 'wrap' : 'nowrap', opacity: g.status === 'cancelled' ? 0.55 : 1 }}>
+                  <View style={{ flex: 1, minWidth: big ? '100%' : 0 }}>
                     <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>vs {g.opponent}</Text>
                     <Text style={{ color: t.muted, fontSize: 13 }}>
                       {when(g.startsAt)}
@@ -83,16 +84,16 @@ export default function Games() {
               const canScore = scorer && g.status !== 'cancelled';
               const hasBox = g.status === 'live' || g.status === 'final';
               return (
-                <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View key={g.id} style={{ flexDirection: big ? 'column' : 'row', alignItems: big ? 'stretch' : 'center', borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
                   {staff ? (
                     <Link href={{ pathname: '/game', params: { seasonId: season.id, id: g.id } }} asChild>
-                      <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Edit game against ${g.opponent}`}>{content}</Pressable>
+                      <Pressable style={{ flex: big ? undefined : 1 }} accessibilityRole="button" accessibilityLabel={`Edit game against ${g.opponent}`}>{content}</Pressable>
                     </Link>
                   ) : (
-                    <View style={{ flex: 1 }}>{content}</View>
+                    <View style={{ flex: big ? undefined : 1 }}>{content}</View>
                   )}
                   {(canScore || hasBox) && (
-                    <View style={{ paddingRight: 12, paddingVertical: 8, alignItems: 'stretch', gap: 6 }}>
+                    <View style={{ paddingRight: 12, paddingLeft: big ? 12 : 0, paddingVertical: 8, alignItems: 'stretch', gap: 6 }}>
                       {hasBox && (
                         <Button label={g.status === 'live' ? 'Follow' : 'Box score'} onPress={open({ pathname: '/box', params: { gameId: g.id } })} />
                       )}
@@ -118,7 +119,7 @@ export default function Games() {
             {roster?.length === 0 && <Text style={{ color: t.muted, padding: 16 }}>No players on this season yet.</Text>}
             {roster?.map((p, i) => (
               <View key={p.playerId} style={{ ...row, minHeight: 48, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
-                <Text style={{ color: t.text, width: 32, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{p.jersey ?? '–'}</Text>
+                <Text style={{ color: t.text, minWidth: 32, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{p.jersey ?? '–'}</Text>
                 <Text style={{ color: t.text, flex: 1, fontSize: 16, fontWeight: '600' }}>{p.name}</Text>
               </View>
             ))}

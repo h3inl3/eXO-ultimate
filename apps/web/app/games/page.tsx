@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { DEFAULT_RULES, ON_ORANGE, type SeasonRules } from '@exo/shared';
 import { isStaff, session } from '../../lib/session';
 import { addGame, createSeason, deleteGame, setGameStatus, setSeasonRoster, updateGame, updateSeason } from '../actions';
-import { ActionForm } from '../ui';
+import { ActionForm, ConfirmForm } from '../ui';
 import { btn, field } from '../styles';
 import { ImportSchedule, LocalTime, StartsAt } from './client';
 
@@ -249,10 +249,9 @@ function GameRow({ g, staff }: { g: Game; staff: boolean }) {
                 <input type="hidden" name="status" value={g.status === 'cancelled' ? 'scheduled' : 'cancelled'} />
                 <button style={small}>{g.status === 'cancelled' ? 'Restore game' : 'Cancel game'}</button>
               </ActionForm>
-              <ActionForm action={deleteGame} style={row}>
+              <ConfirmForm action={deleteGame} label="Delete game" note="This can’t be undone." button="Delete for good">
                 <input type="hidden" name="id" value={g.id} />
-                <button style={small}>Delete game</button>
-              </ActionForm>
+              </ConfirmForm>
             </div>
           )}
         </details>

@@ -7,7 +7,7 @@ import { PLAY_KINDS } from '@exo/shared';
 import { api, isStaff, useSession } from '../../src/session';
 import { cachedPlay, cachePlay, forget, load as stored, playDrafts, save, type Play, type PlayItem } from '../../src/store';
 import { useTheme } from '../../src/theme';
-import { Button, Notice, apiError } from '../../src/ui';
+import { Button, Notice, Title, apiError } from '../../src/ui';
 
 /** The team's plays. Every diagram is saved on the phone, so any play opens with no signal. */
 export default function Playbook() {
@@ -59,8 +59,8 @@ export default function Playbook() {
       contentContainerStyle={{ paddingTop: insets.top + 12, padding: 20, gap: 16 }}
       refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => { setPulled(true); void load().finally(() => setPulled(false)); }} />}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <Text style={{ color: t.text, fontSize: 28, fontWeight: '700' }}>Playbook</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Title>Playbook</Title>
         {staff && <Button label="New play" primary onPress={() => open(Crypto.randomUUID(), 'yes')} />}
       </View>
       {error && <Notice>{error}</Notice>}

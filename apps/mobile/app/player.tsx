@@ -4,7 +4,7 @@ import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { POSITIONS } from '@exo/shared';
 import { WEB_URL, api, useSession } from '../src/session';
 import { useTheme } from '../src/theme';
-import { Button, Choice, Field, Loading, Notice, apiError } from '../src/ui';
+import { Button, Choice, Field, Loading, Notice, apiError, orOffline } from '../src/ui';
 
 type Position = (typeof POSITIONS)[number];
 
@@ -26,7 +26,8 @@ export default function PlayerScreen() {
   useEffect(() => {
     if (!id) return;
     // shortcut: no single-player endpoint yet, so read it from the roster list.
-    api.GET('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id }, query: { includeInactive: 'true' } } }).then((r) => {
+    orOffline(api.GET('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id }, query: { includeInactive: 'true' } } })).then((r) => {
+      if (r.error) return setError(apiError(r.error));
       const p = r.data?.find((x) => x.id === id);
       if (!p) return setError('Player not found.');
       setName(p.name);
@@ -49,13 +50,13 @@ export default function PlayerScreen() {
   };
   const save = async () => {
     const res = id
-      ? await api.PATCH('/v1/players/{id}', { params: { path: { id } }, body: { ...body, active } })
-      : await api.POST('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id } }, body });
+      ? await orOffline(api.PATCH('/v1/players/{id}', { params: { path: { id } }, body: { ...body, active } }))
+      : await orOffline(api.POST('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id } }, body }));
     if (res.error) return setError(apiError(res.error));
     router.back();
   };
   const invite = async () => {
-    const res = await api.POST('/v1/players/{id}/invite', { params: { path: { id: id! } } });
+    const res = await orOffline(api.POST('/v1/players/{id}/invite', { params: { path: { id: id! } } }));
     if (!res.data) return setError(apiError(res.error));
     // The code goes in the fragment, which browsers never send to a server, so it stays out of logs.
     const link = `${WEB_URL}/join#${res.data.code}`;
@@ -67,7 +68,7 @@ export default function PlayerScreen() {
       {
         text: 'Delete', style: 'destructive',
         onPress: async () => {
-          const res = await api.DELETE('/v1/players/{id}', { params: { path: { id: id! } } });
+          const res = await orOffline(api.DELETE('/v1/players/{id}', { params: { path: { id: id! } } }));
           if (res.error) return setError(apiError(res.error));
           if (res.data?.deleted === 'soft') Alert.alert('Deactivated', `${name} has game stats, so they were deactivated instead.`);
           router.back();
@@ -85,7 +86,7 @@ export default function PlayerScreen() {
       )}
       <View style={{ gap: 6 }}>
         <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Positions</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {POSITIONS.map((pos) => (
             <Button
               key={pos}

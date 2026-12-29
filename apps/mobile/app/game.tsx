@@ -4,7 +4,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { parseLocalDateTime } from '@exo/shared';
 import { api } from '../src/session';
 import { useTheme } from '../src/theme';
-import { Button, Field, Loading, Notice, apiError } from '../src/ui';
+import { Button, Field, Loading, Notice, apiError, orOffline } from '../src/ui';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -23,7 +23,8 @@ export default function GameScreen() {
 
   useEffect(() => {
     if (!id) return;
-    api.GET('/v1/seasons/{id}/games', { params: { path: { id: seasonId } } }).then((r) => {
+    orOffline(api.GET('/v1/seasons/{id}/games', { params: { path: { id: seasonId } } })).then((r) => {
+      if (r.error) return setError(apiError(r.error));
       const g = r.data?.find((x) => x.id === id);
       if (!g) return setError('Game not found.');
       const d = new Date(g.startsAt);
@@ -36,23 +37,27 @@ export default function GameScreen() {
     });
   }, [id, seasonId]);
 
-  const finish = (res: { error?: unknown }) => (res.error ? setError(apiError(res.error)) : router.back());
+  const finish = async (request: Promise<{ error?: unknown }>) => {
+    const res = await orOffline(request);
+    if (res.error) setError(apiError(res.error));
+    else router.back();
+  };
   const save = async () => {
     const startsAt = parseLocalDateTime(date, time);
     if (!startsAt) return setError('Enter the date as 2027-04-10 and the time as 2:30 PM or 14:30.');
     const body = { opponent: opponent.trim(), startsAt: startsAt.toISOString() };
-    finish(
+    await finish(
       id
-        ? await api.PATCH('/v1/games/{id}', { params: { path: { id } }, body: { ...body, location: location.trim() || null } })
-        : await api.POST('/v1/seasons/{id}/games', { params: { path: { id: seasonId } }, body: { ...body, location: location.trim() || undefined } }),
+        ? api.PATCH('/v1/games/{id}', { params: { path: { id } }, body: { ...body, location: location.trim() || null } })
+        : api.POST('/v1/seasons/{id}/games', { params: { path: { id: seasonId } }, body: { ...body, location: location.trim() || undefined } }),
     );
   };
-  const toggleCancelled = async () =>
-    finish(await api.PATCH('/v1/games/{id}', { params: { path: { id: id! } }, body: { status: status === 'cancelled' ? 'scheduled' : 'cancelled' } }));
+  const toggleCancelled = () =>
+    finish(api.PATCH('/v1/games/{id}', { params: { path: { id: id! } }, body: { status: status === 'cancelled' ? 'scheduled' : 'cancelled' } }));
   const remove = () =>
     Alert.alert('Delete game?', `The game against ${opponent} will be removed from the schedule.`, [
       { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => finish(await api.DELETE('/v1/games/{id}', { params: { path: { id: id! } } })) },
+      { text: 'Delete', style: 'destructive', onPress: () => void finish(api.DELETE('/v1/games/{id}', { params: { path: { id: id! } } })) },
     ]);
 
   if (!ready) return error ? <View style={{ padding: 20 }}><Notice>{error}</Notice></View> : <Loading />;
