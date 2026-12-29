@@ -209,6 +209,49 @@ Resources:
       AutoMinorVersionUpgrade: true
       CopyTagsToSnapshot: true
 
+  # ---------- Locked daily backups ----------
+  # On top of RDS's own 7-day point-in-time backups, which this leaves alone.
+  BackupVault:
+    Type: AWS::Backup::BackupVault
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BackupVaultName: exo-locked
+      # Governance mode: an administrator can still remove the lock. Adding ChangeableForDays switches to
+      # compliance mode, which nobody can undo once that many days have passed.
+      LockConfiguration: { MinRetentionDays: 14, MaxRetentionDays: 35 }
+
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: backup.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup]
+
+  BackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Properties:
+      BackupPlan:
+        BackupPlanName: exo-daily
+        BackupPlanRule:
+          - RuleName: daily
+            TargetBackupVault: !Ref BackupVault
+            # UTC. Keep clear of the database's backup window (09:49) and maintenance window (Saturday 06:12).
+            ScheduleExpression: cron(30 7 * * ? *)
+            StartWindowMinutes: 60
+            Lifecycle: { DeleteAfterDays: 14 }
+
+  BackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Properties:
+      BackupPlanId: !Ref BackupPlan
+      BackupSelection:
+        SelectionName: exo-db
+        IamRoleArn: !GetAtt BackupRole.Arn
+        Resources: [!GetAtt Database.DBInstanceArn]
+
   # ---------- Auth (Cognito) ----------
   UserPool:
     Type: AWS::Cognito::UserPool
