@@ -194,6 +194,7 @@ Resources:
       EngineVersion: '17'          # matches CI
       DBInstanceClass: db.t4g.micro
       AllocatedStorage: '20'
+      MaxAllocatedStorage: 50      # grows by itself when nearly full; costs nothing until used
       StorageType: gp3
       StorageEncrypted: true
       DBName: exo
@@ -204,6 +205,7 @@ Resources:
       DBSubnetGroupName: !Ref DatabaseSubnetGroup
       VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
       BackupRetentionPeriod: 7
+      DeletionProtection: true
       AutoMinorVersionUpgrade: true
       CopyTagsToSnapshot: true
 
@@ -371,6 +373,8 @@ Resources:
       # `aws lambda-web put-resource-policy` on the function ARN; redo it if the distribution is replaced.
       # The app still does its own auth (401 on everything but /health, /v1/meta, /docs).
       AuthType: IamAuth
+      # 6 environments x 10 connections each: a db.t4g.micro allows about 112, minus what RDS reserves.
+      ScalingConfig: { MaxEnvironments: 6 }
       RevisionWeights:
         - RevisionId: !GetAtt ApiRevision.RevisionId
           Weight: 100

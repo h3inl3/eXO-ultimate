@@ -45,6 +45,8 @@ Everything runs in one AWS project in **us-east-2** (CLI profile `exo-ultimate`)
 | Web | Amplify Hosting, built from [amplify.yml](amplify.yml) | Connected to GitHub in the Amplify console with app root `apps/web`; set `NEXT_PUBLIC_API_URL` |
 | Mobile | EAS | `cd apps/mobile && eas init && eas build --profile preview` |
 
+If something breaks, follow [docs/RECOVERY.md](docs/RECOVERY.md).
+
 The API Dockerfile still works for running the API in a container locally.
 
 ## Score a game
