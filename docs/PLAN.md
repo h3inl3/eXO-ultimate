@@ -36,7 +36,7 @@ infra/        aws.yaml (CloudFormation for the AWS stack) + docker-compose for l
 - **Shared logic, not shared screens.** Web and mobile share types, validation, the scoring state machine, stat computation and the API client. Each platform builds its own UI.
 - **API:** REST + OpenAPI under `/v1`. Changes are additive only. A minimum-client-version check forces updates of very old mobile builds.
 - **Auth:** Amazon Cognito user pool with managed login (email + password for now). Authorization code + PKCE on mobile, httpOnly cookies on web; the API verifies Cognito JWTs. Sign in with Apple is required if any other social login is offered.
-- **Storage:** PostgreSQL on Amazon RDS (db.t4g.micro, private subnets; the password lives in Secrets Manager). Planned, not yet provisioned in AWS: Redis (rate limits, queues) and S3 with pre-signed uploads. Locally, docker-compose runs Postgres and Redis.
+- **Storage:** PostgreSQL on Amazon RDS (db.t4g.micro, not publicly accessible; the password lives in Secrets Manager). Planned, not yet provisioned in AWS: Redis (rate limits, queues) and S3 with pre-signed uploads. Locally, docker-compose runs Postgres and Redis.
 - **Push:** Expo Push (APNs + FCM).
 - **Observability:** Sentry on all clients and the API, plus structured logs.
 - **Deploy:** one AWS project, all Regional resources in **us-east-2** (only CloudFront, ACM certificates for it, WAF and CloudWatch Logs may use us-east-1).
@@ -220,3 +220,38 @@ Each slice is its own pull request, or API, web and mobile requests where it is 
 - [ ] **Field-test the stat-keeper UI at a practice.** Planned before Phase 3, deferred on 2026-12-11 to a later phase. Expect changes to the scoring screen afterwards. Now part of 6.4.
 - [ ] **Open the Apple and Google developer accounts** (owner). Needed for 6.3 and 6.4. Exoteric, LLC is due to be registered in January 2027; open them in its name after that, which needs a D-U-N-S number. A new personal Google account must run a closed test with 12 testers for 14 days before release.
 - [ ] **WAF on `api.exoteric.llc`: switch to blocking.** Live in count mode since 2026-12-11 (`infra/waf.sh`, attached through `ApiWebAclArn`). After about a week of normal use, review `aws-waf-logs-exo-api` in us-east-1, check the per-IP limit against the web app's server traffic, then run `infra/waf.sh block`. Wait until 6.1 has been live for a week, since polling changes the traffic. Reviewed 2026-12-29: of 874 logged matches none was a request from our apps (21 were calls to `/health` without a user agent, on setup day); 6.1 had been live only three days, so look again from 2027-01-03. The limit of 2,000 requests per 5 minutes fits about 66 web viewers of live games if they share one server address. Cost is about $9/month plus $0.60 per million requests and log storage.
+
+## 12. Well-Architected follow-ups
+
+Open work from the AWS review of 2026-12-29. IDs match the review report, which is kept outside this public repo. WAF blocking (H4) is tracked in section 11.
+
+**Before the team beta (6.4)**
+
+- [ ] **Locked daily backups (H2).** Copy the database daily to an AWS Backup vault in us-east-2. Start in governance mode, restore one copy, then lock it in compliance mode with short retention (about 14 days). After its grace period the lock can't be removed, and each copy costs money until it expires. Lock on by 2027-02-26.
+- [ ] **Sentry (M5).** Mobile first, then web, then the API, with no emails or player names in reports. Part of 6.3.
+- [ ] **Beta entry check (L15).** Before inviting the team, confirm that blocking is on, restore and rollback have been drilled, and the spend limit covers a full month.
+
+**Releases and database access, in this order**
+
+- [ ] **Release the API from GitHub Actions (M3, L18).** Package, upload and update the stack with short-lived AWS credentials. By 2027-02-26.
+- [ ] **Separate database user for the API (H3).** It only reads and writes rows; migrations move from API startup to the release job. Needs M3. By 2027-03-19.
+
+**Small batches**
+
+- [ ] **CI (M9, L7).** Run `cfn-lint` on `infra/aws.yaml`, set `permissions: contents: read`, pin actions to commit hashes, and work through the open CodeQL alerts (H5).
+- [ ] **Database and web (M7, M11, L1, L19).** Add `/health/db` and a slow-query log (over 500 ms). Verify the database certificate with the RDS bundle through `ssl: { ca }`, not `sslmode=verify-full`. Add web security headers. Index `seasons.team_id`, `lines.season_id`, `plays.team_id` and `team_members.user_id`.
+- [ ] **Reviews (M8).** Run an automated review on sign-in, scoring and migration changes.
+- [ ] **Account housekeeping (M10, M13, L6, L16).** Steps are in the report.
+- [ ] **Notes and scripts (L2, L8, L9, L10, L11).** Stack tag and a short cost table in the README; script the CloudFront access policy and check drift before stack updates; name three data sensitivity levels; set two speed targets (page load on a phone, tap to recorded pass); save two log queries (errors by route, slowest routes).
+
+**Before the public launch**
+
+- [ ] **Second Availability Zone (H6).** Set `MultiAZ: true` and time one failover. It roughly doubles the database cost.
+- [ ] **Gradual releases (M2).** Send new API versions 10 percent of traffic first.
+
+**Revisit later**
+
+- At the next database replacement: use private subnets (M12).
+- With beta traffic: estimate and test a tournament-day peak (L5), note upload times during the field test (L21), and after three months review sizes and reserved pricing (L3).
+- When real teams depend on the app: consider a separate test project (L14).
+- Not planned: uptime alarm (H7, risk accepted), request tracing (L12), automated failure tests (L17).
