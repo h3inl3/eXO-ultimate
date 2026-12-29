@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { api, useSession } from '../src/session';
 import { useTheme } from '../src/theme';
-import { Button, Loading, Notice, apiError } from '../src/ui';
+import { Button, Loading, Notice, apiError, orOffline } from '../src/ui';
 
 type Row = { playerId: string; name: string; on: boolean; jersey: string };
 
@@ -17,8 +17,8 @@ export default function SeasonRosterScreen() {
 
   useEffect(() => {
     Promise.all([
-      api.GET('/v1/seasons/{id}/roster', { params: { path: { id: seasonId } } }),
-      api.GET('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id }, query: { includeInactive: 'true' } } }),
+      orOffline(api.GET('/v1/seasons/{id}/roster', { params: { path: { id: seasonId } } })),
+      orOffline(api.GET('/v1/teams/{teamId}/players', { params: { path: { teamId: team!.id }, query: { includeInactive: 'true' } } })),
     ]).then(([roster, players]) => {
       // Saving replaces the whole roster, so never show the form on a failed load.
       if (!roster.data || !players.data) return setError(apiError(roster.error ?? players.error));
@@ -40,7 +40,7 @@ export default function SeasonRosterScreen() {
     setRows((cur) => cur!.map((r) => (r.playerId === playerId ? { ...r, ...patch } : r)));
   const save = async () => {
     const players = rows!.filter((r) => r.on).map((r) => ({ playerId: r.playerId, jerseyNumber: r.jersey ? Number(r.jersey) : null }));
-    const res = await api.PUT('/v1/seasons/{id}/roster', { params: { path: { id: seasonId } }, body: { players } });
+    const res = await orOffline(api.PUT('/v1/seasons/{id}/roster', { params: { path: { id: seasonId } }, body: { players } }));
     if (res.error) return setError(apiError(res.error));
     router.back();
   };
@@ -60,7 +60,7 @@ export default function SeasonRosterScreen() {
             accessibilityLabel={`Jersey number for ${r.name}`}
             placeholder="#"
             placeholderTextColor={t.muted}
-            style={{ width: 64, minHeight: 44, textAlign: 'center', borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, color: t.text, fontSize: 16 }}
+            style={{ minWidth: 64, minHeight: 44, textAlign: 'center', borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, color: t.text, fontSize: 16 }}
           />
         </View>
       ))}

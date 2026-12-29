@@ -5,6 +5,7 @@ import { ago, describeEvent, HERO_ORANGE, LIVE_POLL_MS, liveState, newestEvents,
 import { api } from './session';
 import { load as stored, readLog, save } from './store';
 import { useTheme } from './theme';
+import { useBigText } from './ui';
 
 const white: TextStyle = { color: '#FFFFFF' };
 
@@ -48,6 +49,7 @@ export function LiveCard({
   const [failed, setFailed] = useState(false);
   const state = events && liveState(events, rules);
   const over = state?.phase === 'final';
+  const big = useBigText();
 
   useFocusEffect(useCallback(() => {
     let busy = false;
@@ -98,7 +100,7 @@ export function LiveCard({
   const last = events?.at(-1);
   return (
     <Hero>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ ...white, fontSize: 13, fontWeight: '600' }}>
           {last ? `Last play ${ago(last.clientTs, now)}` : events ? 'Waiting for the first point' : failed ? '' : 'Loading…'}
         </Text>
@@ -109,7 +111,7 @@ export function LiveCard({
           accessible
           accessibilityLiveRegion="polite"
           accessibilityLabel={`Us ${state.us}, ${them} ${state.them}. ${over ? '' : `Point ${state.point}, `}${phaseText(state)}`}
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+          style={{ flexDirection: big ? 'column' : 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
         >
           <Score name="Us" value={state.us} />
           <Text style={{ ...white, fontSize: 14, textAlign: 'center' }}>{over ? '' : `Pt ${state.point}\n`}{phaseText(state)}</Text>
@@ -135,8 +137,8 @@ export function LiveCard({
 function Score({ name, value }: { name: string; value: number }) {
   return (
     <View style={{ alignItems: 'center', flexShrink: 1 }}>
-      <Text numberOfLines={1} style={{ ...white, fontSize: 13 }}>{name}</Text>
-      <Text style={{ ...white, fontWeight: '700', fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 56 }}>{value}</Text>
+      <Text numberOfLines={2} style={{ ...white, fontSize: 13, textAlign: 'center' }}>{name}</Text>
+      <Text maxFontSizeMultiplier={1.5} style={{ ...white, fontWeight: '700', fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 56 }}>{value}</Text>
     </View>
   );
 }

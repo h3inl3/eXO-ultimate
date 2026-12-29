@@ -5,7 +5,7 @@ import { DIVISIONS } from '@exo/shared';
 import { Account } from './Account';
 import { api, useSession } from './session';
 import { useTheme } from './theme';
-import { Button, Choice, Field, Notice, apiError } from './ui';
+import { Button, Choice, Field, Notice, apiError, orOffline } from './ui';
 
 /** Shown instead of the app when signed out, or signed in with no team yet. */
 export function Welcome() {
@@ -23,7 +23,7 @@ export function Welcome() {
     setBusy(false);
   };
   const createTeam = async () => {
-    const res = await api.POST('/v1/teams', { body: { name: name.trim(), division } });
+    const res = await orOffline(api.POST('/v1/teams', { body: { name: name.trim(), division } }));
     if (!res.data) return apiError(res.error);
     setTeam(res.data.id);
     await reload();

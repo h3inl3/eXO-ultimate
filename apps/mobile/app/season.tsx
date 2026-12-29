@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { DEFAULT_RULES, type SeasonRules } from '@exo/shared';
 import { api, useSession } from '../src/session';
 import { useTheme } from '../src/theme';
-import { Button, Choice, Field, Loading, Notice, apiError } from '../src/ui';
+import { Button, Choice, Field, Loading, Notice, apiError, orOffline } from '../src/ui';
 
 // The first four are required: the API would silently replace a missing one with its default.
 const NUMBERS = [
@@ -36,7 +36,8 @@ export default function SeasonScreen() {
   useEffect(() => {
     if (!id) return;
     // shortcut: no single-season endpoint, so read it from the list.
-    api.GET('/v1/teams/{teamId}/seasons', { params: { path: { teamId: team!.id } } }).then((r) => {
+    orOffline(api.GET('/v1/teams/{teamId}/seasons', { params: { path: { teamId: team!.id } } })).then((r) => {
+      if (r.error) return setError(apiError(r.error));
       const s = r.data?.find((x) => x.id === id);
       if (!s) return setError('Season not found.');
       setName(s.name);
@@ -64,14 +65,14 @@ export default function SeasonScreen() {
     };
     const body = { name: name.trim(), startsOn: startsOn.trim(), rules };
     if (id) {
-      const res = await api.PATCH('/v1/seasons/{id}', { params: { path: { id } }, body: { ...body, endsOn: endsOn.trim() || null } });
+      const res = await orOffline(api.PATCH('/v1/seasons/{id}', { params: { path: { id } }, body: { ...body, endsOn: endsOn.trim() || null } }));
       if (res.error) return setError(apiError(res.error));
       return router.back();
     }
-    const res = await api.POST('/v1/teams/{teamId}/seasons', {
+    const res = await orOffline(api.POST('/v1/teams/{teamId}/seasons', {
       params: { path: { teamId: team!.id } },
       body: { ...body, endsOn: endsOn.trim() || undefined },
-    });
+    }));
     if (!res.data) return setError(apiError(res.error));
     router.dismissTo({ pathname: '/games', params: { season: res.data.id } });
   };

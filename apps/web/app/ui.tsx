@@ -21,6 +21,22 @@ export function ActionForm({
   );
 }
 
+/** Something hard to undo, behind a second click: opens to say what will happen, with the button that does it. */
+export function ConfirmForm({
+  action, label, note, button, children,
+}: { action: (prev: Result, f: FormData) => Promise<Result>; label: string; note: string; button: string; children: ReactNode }) {
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--link)', padding: '12px 0' }}>{label}</summary>
+      <ActionForm action={action} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+        {children}
+        <span>{note}</span>
+        <button style={btn}>{button}</button>
+      </ActionForm>
+    </details>
+  );
+}
+
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   return (

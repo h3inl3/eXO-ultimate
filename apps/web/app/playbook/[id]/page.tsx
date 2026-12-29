@@ -2,8 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { PlayDiagram } from '@exo/shared';
 import { isStaff, session } from '../../../lib/session';
 import { deletePlay } from '../../actions';
-import { btn } from '../../styles';
-import { ActionForm } from '../../ui';
+import { ConfirmForm } from '../../ui';
 import { PlayEditor } from '../editor';
 
 export default async function Play({ params }: { params: Promise<{ id: string }> }) {
@@ -22,14 +21,11 @@ export default async function Play({ params }: { params: Promise<{ id: string }>
     <>
       <PlayEditor key={play.id} teamId={play.teamId} play={play} editable={editable} />
       {editable && (
-        <details style={{ maxWidth: 960, margin: '24px auto 0' }}>
-          <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--link)' }}>Delete play</summary>
-          <ActionForm action={deletePlay} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 }}>
+        <div style={{ maxWidth: 960, margin: '24px auto 0' }}>
+          <ConfirmForm action={deletePlay} label="Delete play" note="This can’t be undone." button="Delete for good">
             <input type="hidden" name="id" value={play.id} />
-            <span>This can&apos;t be undone.</span>
-            <button style={btn}>Delete for good</button>
-          </ActionForm>
-        </details>
+          </ConfirmForm>
+        </div>
       )}
     </>
   );

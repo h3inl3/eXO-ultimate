@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, router, type Href } from 'expo-router';
 import { useCallback, useState, type ComponentProps } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { currentSeason, gameChip, HERO_ORANGE, homeGames, nextBatch, ON_ORANGE, resultChip, type SeasonRules } from '@exo/shared';
 import { Chip, Hero, LiveCard } from '../../src/LiveCard';
 import { readLog, type Season } from '../../src/store';
 import { useTheme } from '../../src/theme';
 import { isStaff, useSession } from '../../src/session';
-import { Notice } from '../../src/ui';
+import { Menu, Notice, useBigText } from '../../src/ui';
 import { useSeason } from '../../src/useSeason';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
@@ -33,11 +33,8 @@ export default function Home() {
   const { live, next, schedule } = homeGames(games, now);
   const role = { owner: 'Owner', coach: 'Coach', stat_keeper: 'Stat keeper', player: 'Player' }[team!.role];
   const division = team!.division[0]!.toUpperCase() + team!.division.slice(1);
-  const switchTeam = () =>
-    Alert.alert('Switch team', undefined, [
-      ...teams.map((x) => ({ text: x.id === team!.id ? `✓ ${x.name}` : x.name, onPress: () => setTeam(x.id) })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+  const [switching, setSwitching] = useState(false);
+  const big = useBigText();
   const gamesTab: Href = season ? { pathname: '/games', params: { season: season.id } } : '/games';
   const actions: Array<[string, Icon, string, string, Href]> = [
     ['Add player', 'person-add-outline', t.chipBlue, t.link, '/roster'],
@@ -64,8 +61,9 @@ export default function Home() {
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Switch team"
-          onPress={switchTeam}
+          accessibilityLabel={`${team!.name}, ${division}, ${role}`}
+          accessibilityHint="Switches team"
+          onPress={() => setSwitching(true)}
           style={{
             ...card,
             flex: 1,
@@ -88,7 +86,7 @@ export default function Home() {
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: t.onBlue, fontWeight: '700', fontSize: 13 }}>eXO</Text>
+            <Text maxFontSizeMultiplier={1.2} style={{ color: t.onBlue, fontWeight: '700', fontSize: 13 }}>eXO</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 16 }}>{team!.name}</Text>
@@ -112,6 +110,14 @@ export default function Home() {
           <Ionicons name="person-circle-outline" size={24} color={t.text} />
         </Pressable>
       </View>
+
+      {switching && (
+        <Menu
+          title="Switch team"
+          items={teams.map((x) => ({ label: x.name, selected: x.id === team!.id, onPress: () => setTeam(x.id) }))}
+          onClose={() => setSwitching(false)}
+        />
+      )}
 
       {error && <Notice>{error}</Notice>}
       {seasons?.length === 0 && (
@@ -139,13 +145,14 @@ export default function Home() {
         </Hero>
       ) : null}
 
-      {staff && <View style={{ flexDirection: 'row', gap: 10 }}>
+      {staff && <View style={{ flexDirection: 'row', flexWrap: big ? 'wrap' : 'nowrap', gap: 10 }}>
         {actions.map(([label, icon, bg, fg, href]) => (
           <Link key={label} href={href} asChild>
             <Pressable
               style={{
                 ...card,
-                flex: 1,
+                flexGrow: 1,
+                flexBasis: big ? '40%' : 0,
                 alignItems: 'center',
                 gap: 8,
                 paddingVertical: 12,
@@ -165,7 +172,7 @@ export default function Home() {
               >
                 <Ionicons name={icon} size={22} color={fg} />
               </View>
-              <Text style={{ color: t.text, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+              <Text style={{ color: t.text, fontSize: 12, fontWeight: '600', textAlign: 'center' }}>{label}</Text>
             </Pressable>
           </Link>
         ))}
@@ -173,7 +180,7 @@ export default function Home() {
 
       {season && shown && (
         <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <Text style={{ color: t.text, fontSize: 20, fontWeight: '700' }}>Schedule</Text>
             <Link href={gamesTab} style={{ color: t.link, fontSize: 14, fontWeight: '600' }}>
               See all
@@ -192,17 +199,17 @@ export default function Home() {
                   disabled={g.status === 'scheduled'}
                   onPress={() => router.push({ pathname: '/box', params: { gameId: g.id } })}
                   style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16,
+                    flexDirection: 'row', flexWrap: big ? 'wrap' : 'nowrap', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16,
                     borderTopWidth: i ? 1 : 0, borderTopColor: t.line,
                   }}
                 >
-                  <View style={{ width: 44, alignItems: 'center' }}>
+                  <View style={{ minWidth: 44, alignItems: 'center' }}>
                     <Text style={{ color: t.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase' }}>
                       {at.toLocaleDateString(undefined, { month: 'short' })}
                     </Text>
                     <Text style={{ ...display, color: t.text, fontSize: 20 }}>{at.getDate()}</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: big ? '100%' : 0 }}>
                     <Text style={{ color: t.text, fontWeight: '600' }}>vs {g.opponent}</Text>
                     <Text style={{ color: t.muted, fontSize: 13 }}>
                       {at.toLocaleDateString(undefined, { weekday: 'short' })} {time(at)}
@@ -225,9 +232,9 @@ function HeroButton({ label, primary, onPress }: { label: string; primary?: bool
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={{ height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? HERO_ORANGE : 'rgba(255,255,255,0.16)' }}
+      style={{ minHeight: 52, padding: 8, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? HERO_ORANGE : 'rgba(255,255,255,0.16)' }}
     >
-      <Text style={{ color: primary ? ON_ORANGE : '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{label}</Text>
+      <Text style={{ color: primary ? ON_ORANGE : '#FFFFFF', fontWeight: '700', fontSize: 16, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }

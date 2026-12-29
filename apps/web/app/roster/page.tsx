@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { GENDER_MATCHES, POSITIONS, ROLES, type Role } from '@exo/shared';
 import { isStaff, session } from '../../lib/session';
 import { addMember, addPlayer, invitePlayer, removeMember, removePlayer, setMemberRole, updatePlayer } from '../actions';
-import { ActionForm } from '../ui';
+import { ActionForm, ConfirmForm } from '../ui';
 import { btn, field } from '../styles';
 
 type Player = { id: string; name: string; number: number | null; genderMatch: 'MMP' | 'FMP' | null; positions: string[]; email: string | null; active: boolean; userId: string | null };
@@ -121,10 +121,9 @@ function PlayerRow({ p, staff, mixed }: { p: Player; staff: boolean; mixed: bool
               </label>
               <button style={small}>Save</button>
             </ActionForm>
-            <ActionForm action={removePlayer} style={{ ...row, marginTop: 8 }}>
+            <ConfirmForm action={removePlayer} label="Delete player" note="Players with game stats are deactivated instead, so their stats stay." button={`Delete ${p.name}`}>
               <input type="hidden" name="id" value={p.id} />
-              <button style={small}>Delete player</button>
-            </ActionForm>
+            </ConfirmForm>
           </details>
         </div>
       )}
@@ -167,11 +166,15 @@ function MemberRow({
         <span style={badge}>{ROLE_LABEL[m.role]}</span>
       )}
       {(editable || self) && (
-        <ActionForm action={removeMember} style={row}>
+        <ConfirmForm
+          action={removeMember}
+          label={self ? 'Leave team' : 'Remove'}
+          note={`${self ? 'You' : m.name ?? m.email ?? 'They'} will lose access to this team.`}
+          button={self ? 'Leave' : 'Remove from team'}
+        >
           <input type="hidden" name="teamId" value={teamId} />
           <input type="hidden" name="userId" value={m.userId} />
-          <button style={small}>{self ? 'Leave team' : 'Remove'}</button>
-        </ActionForm>
+        </ConfirmForm>
       )}
     </div>
   );

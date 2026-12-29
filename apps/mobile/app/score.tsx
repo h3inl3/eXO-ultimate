@@ -2,82 +2,47 @@
  * Live stat-keeping, built on the shared state machine. Works with no signal: every tap is saved on
  * the phone, then uploaded when it can be.
  *
- * Offense: the disc holder's radial is always open; tapping a teammate = pass.
+ * Offense: the disc holder's ring is always open; tapping a teammate = pass.
  * Defense: tap a player for D / Callahan; Opp turnover / Opp scores buttons.
  * Loose disc (after receive, D or opp turnover): tap whoever picks it up.
  * Long-press a player for an injury sub.
  */
+import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   abbaMajority, append, applyEvent, computeGameStats, describeEvent, IllegalEventError, initialState, legalEvents, nextBatch, replay, undoLast,
   type EventType, type GameEvent, type ScoringState, type SeasonRules, type Side,
 } from '@exo/shared';
+import { ScoreField, type RingOption } from '../src/ScoreField';
 import { api, isStaff, useSession } from '../src/session';
 import { cachedSeason, deviceId, readLog, save, writeLog, type SeasonData } from '../src/store';
 import { useTheme } from '../src/theme';
-import { Button, Choice, Notice, apiError } from '../src/ui';
+import { Button, Menu, Choice, Notice, apiError } from '../src/ui';
 import { refresh, syncGame, adoptServerCopy, type SyncStatus } from '../src/sync';
 
-/** Fixed on-screen spots (normalized) so the scorer builds muscle memory. */
-const SPOTS: Array<[number, number]> = [
-  [0.22, 0.28], [0.5, 0.2], [0.78, 0.28], [0.18, 0.72], [0.4, 0.62], [0.62, 0.72], [0.84, 0.64],
-];
-const TOKEN = 64;
-const R = 78;
-const W = 80;
-const H = 60;
-
-type RadialOption = { label: string; type: EventType; dx: number; dy: number; color: string; data?: GameEvent['data'] };
-const RADIAL: Record<'offense' | 'defense' | 'pulling', RadialOption[]> = {
+type Action = Omit<RingOption, 'onPress'> & { type: EventType; data?: GameEvent['data'] };
+const RING: Partial<Record<ScoringState['phase'], Action[]>> = {
   offense: [
-    { label: 'Throwaway', type: 'throwaway', dx: 0, dy: -R, color: '#d1242f' },
-    { label: 'Goal', type: 'goal', dx: R, dy: 0, color: '#1a7f37' },
-    { label: 'Drop', type: 'drop', dx: 0, dy: R, color: '#d1242f' },
-    { label: 'Timeout', type: 'timeout', dx: -R, dy: 0, color: '#6e7781', data: { team: 'us' } },
-    { label: 'Stall', type: 'stall', dx: -R, dy: R, color: '#bc4c00' },
+    { label: 'Throwaway', at: 'top', type: 'throwaway' },
+    { label: 'Goal', at: 'right', type: 'goal', good: true },
+    { label: 'Drop', at: 'bottom', type: 'drop' },
+    { label: 'Stall', at: 'left', type: 'stall' },
   ],
   defense: [
-    { label: 'D', type: 'd_block', dx: 0, dy: -R, color: '#1a7f37' },
-    { label: 'Callahan', type: 'callahan', dx: R, dy: 0, color: '#8250df' },
+    { label: 'D', at: 'top', type: 'd_block', good: true },
+    { label: 'Callahan', at: 'bottom', type: 'callahan', good: true },
   ],
   pulling: [
-    { label: 'In', type: 'pull', dx: 0, dy: -R, color: '#1a7f37', data: { pullResult: 'in' } },
-    { label: 'Out', type: 'pull', dx: R, dy: 0, color: '#d1242f', data: { pullResult: 'out' } },
-    { label: 'Brick', type: 'pull', dx: -R, dy: 0, color: '#bc4c00', data: { pullResult: 'brick' } },
+    { label: 'In', at: 'top', type: 'pull', good: true, data: { pullResult: 'in' } },
+    { label: 'Out', at: 'right', type: 'pull', data: { pullResult: 'out' } },
+    { label: 'Brick', at: 'left', type: 'pull', data: { pullResult: 'brick' } },
   ],
 };
-
-/** Spots around a player, for a radial button whose usual one is off the field or busy. */
-const SPARE: Array<[number, number]> = [
-  [0, -R], [R, 0], [0, R], [-R, 0], [R, R], [-R, R], [R, -R], [-R, -R],
-  [R * 2.1, 0], [-R * 2.1, 0], [R * 2.1, R], [-R * 2.1, R], [R * 2.1, -R], [-R * 2.1, -R],
-];
-
-type Point = { left: number; top: number };
-
-/** Top-left corner for each button: on the field, clear of the other buttons, hiding as few teammates as possible. */
-// shortcut: no mobile test runner, so only checked by eye on one simulator; add a test when the app gets one.
-function placeRadial(options: RadialOption[], at: Point, others: Point[], w: number, h: number) {
-  const taken: Array<[number, number]> = [];
-  return options.map((o) => {
-    const hides = ([dx, dy]: [number, number]) =>
-      others.filter((p) => Math.abs(p.left - at.left - dx) < (W + TOKEN) / 2 - 12 && Math.abs(p.top - at.top - dy) < (H + TOKEN) / 2 - 12).length;
-    const free = [[o.dx, o.dy] as [number, number], ...SPARE].filter(
-      ([dx, dy]) =>
-        at.left + dx >= W / 2 && at.left + dx <= w - W / 2 && at.top + dy >= H / 2 && at.top + dy <= h - H / 2 &&
-        !taken.some(([a, b]) => Math.abs(a - dx) < R - 2 && Math.abs(b - dy) < H),
-    );
-    // Ties go to the earliest, so the usual spot wins and layouts repeat from point to point.
-    const [dx, dy] = free.sort((a, b) => hides(a) - hides(b))[0] ?? [o.dx, o.dy];
-    taken.push([dx, dy]);
-    return { ...o, left: at.left + dx - W / 2, top: at.top + dy - H / 2 };
-  });
-}
 
 export default function ScoreScreen() {
   const { seasonId, gameId } = useLocalSearchParams<{ seasonId: string; gameId: string }>();
@@ -93,6 +58,8 @@ export default function ScoreScreen() {
 function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; gameId: string; season: SeasonData; saveSeason: (s: SeasonData) => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const wide = win.width > win.height;
   const { team } = useSession();
   const rules = season.rules as SeasonRules;
   const opponent = season.games.find((g) => g.id === gameId)?.opponent ?? 'Them';
@@ -109,10 +76,10 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
   // The phone's storage is the source of truth: uploads update it too.
   const [log, setLog] = useState(() => readLog(gameId));
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [showProblem, setShowProblem] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [subOut, setSubOut] = useState<string | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
   // No taps until the server's events have been checked: one on top of a stale log could not upload.
   const [loaded, setLoaded] = useState(false);
   const reread = useCallback(() => setLog(readLog(gameId)), [gameId]);
@@ -213,16 +180,9 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
     setSelected(selected === id ? null : id); // defender or puller
   }
 
-  const radialFor = state.phase === 'offense' ? state.holder : state.phase === 'defense' || state.phase === 'pulling' ? selected : null;
-  const radial = state.phase === 'offense' || state.phase === 'defense' || state.phase === 'pulling' ? RADIAL[state.phase] : [];
-
-  const onLayout = (e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const spot = (id: string) => {
-    const [x, y] = SPOTS[state.line.indexOf(id)] ?? [0.5, 0.5];
-    return { left: x * size.w, top: y * size.h };
-  };
-  const buttons = radialFor && size.w > 0
-    ? placeRadial(radial.filter((o) => legal.includes(o.type)), spot(radialFor), state.line.filter((id) => id !== radialFor).map(spot), size.w, size.h)
+  const center = state.phase === 'offense' ? state.holder : selected;
+  const ring = center
+    ? (RING[state.phase] ?? []).filter((o) => legal.includes(o.type)).map(({ type, data, ...o }) => ({ ...o, onPress: () => record(type, { actor: center, data }) }))
     : [];
 
   const phaseLabel =
@@ -231,45 +191,61 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
     : state.phase === 'pulling' ? 'PULL · tap the puller'
     : state.phase === 'final' ? 'FINAL' : 'LINE UP';
 
-  const syncLabel =
+  // Long, and the scorer has to act on it, so it gets its own line instead of the bar's.
+  const problem =
     status?.kind === 'taken' ? 'Another device is scoring this game. Nothing from this phone is uploading.'
-    : status?.kind === 'problem' ? `Not uploading: ${status.message}`
+    : status?.kind === 'problem' ? `Not uploading: ${status.message}` : null;
+  const syncLabel =
+    problem ? 'Not uploading'
     : !waiting ? 'Uploaded'
     : status?.kind === 'offline' ? 'No signal, saved'
     : 'Saved on this phone';
 
-  const last = log.events.slice(-3).reverse().map((e) => describeEvent(e, name)).join('  ·  ') || '—';
+  const last = log.events.slice(-3).reverse().map((e) => describeEvent(e, name));
+  const fixes = [
+    ...(status?.kind === 'taken' && isStaff(team!.role) ? [{ label: 'Take over', onPress: () => discardLocal(true) }] : []),
+    ...(status?.kind === 'problem' || broken ? [{ label: 'Use server copy', onPress: () => discardLocal(false) }] : []),
+  ];
+  // While players are on the field a problem is a line in space already kept for text: a banner would move them mid-tap.
+  const onField = loaded && !broken && ['pulling', 'offense', 'defense'].includes(state.phase);
+  const info = (
+    <>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ color: t.text, flexShrink: 1 }}>Pt {state.point} · {phaseLabel}</Text>
+      <Text accessibilityLiveRegion="polite" numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ color: t.muted, fontSize: 12 }}>{syncLabel}</Text>
+    </>
+  );
   const sides = { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 };
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      {/* Own header: in landscape the field needs the height a navigation bar would take. */}
+      {/* Own header: in landscape the field needs the height a navigation bar would take. Nothing in it wraps, so the field never changes size. */}
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={{ ...sides, flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 6, paddingBottom: 6, gap: 8, backgroundColor: '#0d1117' }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to games" onPress={() => router.back()} style={{ minWidth: 44, minHeight: H, justifyContent: 'center' }}>
-          <Text style={{ color: 'white', fontSize: 32 }}>‹</Text>
-        </Pressable>
-        <Text accessibilityLabel={`Us ${state.us}, ${opponent} ${state.them}`} style={{ color: 'white', fontSize: 22, fontWeight: '700' }}>US {state.us}–{state.them} THEM</Text>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={3} style={{ color: '#c9d1d9' }}>Pt {state.point} · {phaseLabel}</Text>
-          <Text accessibilityRole="alert" numberOfLines={2} style={{ color: '#8b949e', fontSize: 12 }}>{syncLabel}</Text>
+      <View style={{ ...sides, paddingTop: insets.top + 6, paddingBottom: 6, gap: 4, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.line }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to games" onPress={() => router.back()} style={{ minWidth: 44, minHeight: 48, justifyContent: 'center' }}>
+            <Ionicons name="chevron-back" size={28} color={t.link} />
+          </Pressable>
+          <Text
+            numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}
+            accessibilityLabel={`Us ${state.us}, ${opponent} ${state.them}`}
+            style={{ flexShrink: 1, color: t.text, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] }}
+          >
+            US {state.us}–{state.them} THEM
+          </Text>
+          {wide ? <View style={{ flex: 1 }}>{info}</View> : <View style={{ flexGrow: 1 }} />}
+          <BarButton label="Timeout" disabled={!loaded || broken || !legal.includes('timeout')} onPress={() => record('timeout', { data: { team: 'us' } })} />
+          <BarButton label="Undo" disabled={!loaded || log.events.length === 0} onPress={undo} />
         </View>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!loaded || log.events.length === 0}
-          onPress={undo}
-          style={{ backgroundColor: '#30363d', paddingHorizontal: 20, minHeight: H, justifyContent: 'center', borderRadius: 8, opacity: log.events.length ? 1 : 0.4 }}
-        >
-          <Text style={{ color: 'white', fontWeight: '700' }}>UNDO</Text>
-        </Pressable>
+        {!wide && <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>{info}</View>}
       </View>
 
-      {(status?.kind === 'taken' || status?.kind === 'problem' || broken) && (
-        <View style={{ ...sides, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 6 }}>
-          {status?.kind === 'taken' && isStaff(team!.role) && <Button label="Take over" onPress={() => discardLocal(true)} />}
-          {(status?.kind === 'problem' || broken) && <Button label="Use server copy" onPress={() => discardLocal(false)} />}
+      {(problem || broken) && !onField && (
+        <View style={{ ...sides, gap: 8, paddingTop: 6 }}>
+          {problem && <Notice>{problem}</Notice>}
+          {fixes.map((f) => <Button key={f.label} {...f} />)}
         </View>
       )}
+      {problem && showProblem && <Menu title="Not uploading" message={problem} items={fixes} onClose={() => setShowProblem(false)} />}
 
       {!loaded ? (
         <View style={{ flex: 1, ...sides, paddingTop: 20 }}><Notice>Loading game…</Notice></View>
@@ -291,7 +267,6 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
             events={log.events}
             pool={pool}
             onStart={(line, startOn) => record('point_start', { data: { line, startOn } })}
-            onTimeout={() => record('timeout', { data: { team: 'us' } })}
             onEnd={endGame}
           />
         )
@@ -300,74 +275,76 @@ function Scoring({ seasonId, gameId, season, saveSeason }: { seasonId: string; g
           <Text style={{ color: t.text, fontSize: 32, fontWeight: '800' }}>Final {state.us}–{state.them}</Text>
         </View>
       ) : (
-        <View style={{ flex: 1, margin: 12, borderRadius: 16, backgroundColor: '#2da44e22' }} onLayout={onLayout}>
-          {size.w > 0 && state.line.map((id) => {
-            const pos = spot(id);
-            const isHolder = state.holder === id;
-            const isSel = selected === id;
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                accessibilityLabel={name(id)}
-                accessibilityHint="Long press to substitute"
-                onPress={() => tapPlayer(id)}
-                onLongPress={() => setSubOut(id)}
-                style={{
-                  position: 'absolute', left: pos.left - TOKEN / 2, top: pos.top - TOKEN / 2,
-                  width: TOKEN, height: TOKEN, borderRadius: TOKEN / 2,
-                  backgroundColor: isHolder ? '#1f6feb' : isSel ? '#8250df' : 'white',
-                  borderWidth: 2, borderColor: '#0d1117', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <Text numberOfLines={1} style={{ fontWeight: '700', color: isHolder || isSel ? 'white' : '#0d1117' }}>
-                  {name(id).split(' ')[0]}{isHolder ? ' •' : ''}
-                </Text>
-              </Pressable>
-            );
-          })}
-
-          {!subOut && buttons.map((o) => (
-            <Pressable
-              key={o.label}
-              accessibilityRole="button"
-              onPress={() => record(o.type, o.type === 'timeout' ? { data: o.data } : { actor: radialFor!, data: o.data })}
-              style={{
-                position: 'absolute', left: o.left, top: o.top,
-                width: W, height: H, borderRadius: 20, backgroundColor: o.color,
-                alignItems: 'center', justifyContent: 'center', zIndex: 10,
-              }}
-            >
-              <Text style={{ color: 'white', fontWeight: '700', fontSize: 13 }}>{o.label}</Text>
-            </Pressable>
-          ))}
-
-          {subOut && (
-            <ScrollView style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: t.bg, zIndex: 20 }} contentContainerStyle={{ padding: 12, gap: 8 }}>
-              <Text style={{ color: t.text, fontWeight: '700' }}>Injury sub for {name(subOut)}</Text>
-              {pool.filter((p) => !state.line.includes(p.id)).map((p) => (
-                <Button key={p.id} label={p.name} onPress={() => record('injury_sub', { actor: subOut, receiver: p.id })} />
-              ))}
-              <Button label="Cancel" onPress={() => setSubOut(null)} />
-            </ScrollView>
-          )}
+        <View style={{ flex: 1, ...sides, paddingTop: 8, paddingBottom: insets.bottom + 8, gap: 8, flexDirection: wide ? 'row' : 'column' }}>
+          <View style={{ flex: 1 }}>
+            <ScoreField
+              line={state.line}
+              name={name}
+              holder={state.phase === 'offense' ? state.holder : null}
+              selected={selected}
+              defense={state.phase === 'defense'}
+              ring={ring}
+              onTap={tapPlayer}
+              onSub={setSubOut}
+            />
+            {subOut && (
+              <ScrollView accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: t.bg }} contentContainerStyle={{ padding: 12, gap: 8 }}>
+                <Text style={{ color: t.text, fontWeight: '700' }}>Injury sub for {name(subOut)}</Text>
+                {pool.filter((p) => !state.line.includes(p.id)).map((p) => (
+                  <Button key={p.id} label={p.name} onPress={() => record('injury_sub', { actor: subOut, receiver: p.id })} />
+                ))}
+                <Button label="Cancel" onPress={() => setSubOut(null)} />
+              </ScrollView>
+            )}
+          </View>
+          {/* The same size in every phase, buttons or not, so players stay where they are. */}
+          <View style={wide ? { width: 160, gap: 8 } : { gap: 8 }}>
+            <View style={wide ? { flex: 1, overflow: 'hidden' } : { height: 44 * Math.max(1, Math.min(win.fontScale, 1.5)), overflow: 'hidden' }}>
+              {error ? <Notice>{error}</Notice> : problem ? (
+                <Pressable accessibilityRole="button" onPress={() => setShowProblem(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text accessibilityRole="alert" numberOfLines={wide ? 3 : 1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5} style={{ color: t.link, fontSize: 15, fontWeight: '700' }}>Not uploading. See what to do</Text>
+                </Pressable>
+              ) : (
+                <Text numberOfLines={wide ? 7 : 2} maxFontSizeMultiplier={1.5} style={{ color: t.muted }}>Last: {last.join(wide ? '\n' : '  ·  ') || '—'}</Text>
+              )}
+            </View>
+            <View style={{ flexDirection: wide ? 'column' : 'row', gap: 8, height: wide ? 112 : 52 }}>
+              {state.phase === 'defense' && (
+                <>
+                  <View style={wide ? undefined : { flex: 1 }}><Button fixed label="Opp turnover" onPress={() => record('opp_turnover')} /></View>
+                  <View style={wide ? undefined : { flex: 1 }}><Button fixed label="Opp scores" onPress={() => record('opp_goal')} /></View>
+                </>
+              )}
+            </View>
+          </View>
         </View>
       )}
-
-      {loaded && state.phase === 'defense' && (
-        <View style={{ ...sides, flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 1 }}><Button label="Opp turnover" onPress={() => record('opp_turnover')} /></View>
-          <View style={{ flex: 1 }}><Button label="Opp scores" onPress={() => record('opp_goal')} /></View>
+      {loaded && !broken && (state.phase === 'between_points' || state.phase === 'final') && (
+        <View style={{ ...sides, paddingTop: 8, paddingBottom: insets.bottom + 8 }}>
+          {error ? <Notice>{error}</Notice> : <Text numberOfLines={2} maxFontSizeMultiplier={1.5} style={{ color: t.muted }}>Last: {last.join('  ·  ') || '—'}</Text>}
         </View>
       )}
-      {error && <View style={sides}><Notice>{error}</Notice></View>}
-      <Text numberOfLines={1} style={{ ...sides, color: t.muted, paddingTop: 8, paddingBottom: insets.bottom + 8 }}>Last: {last}</Text>
     </View>
   );
 }
 
+/** A button in the top bar, whose height is fixed. */
+function BarButton({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: t.line, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
+    >
+      <Text maxFontSizeMultiplier={1.2} style={{ color: t.text, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** Chooses who plays the next point: a preset line, or player by player. */
-function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart, onTimeout, onEnd }: {
+function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart, onEnd }: {
   seasonId: string;
   season: SeasonData;
   saveSeason: (s: SeasonData) => void;
@@ -375,12 +352,13 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
   events: GameEvent[];
   pool: SeasonData['players'];
   onStart: (line: string[], startOn: Side) => void;
-  onTimeout: () => void;
   onEnd: () => void;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { team } = useSession();
+  const win = useWindowDimensions();
+  const columns = Math.max(1, Math.floor((win.width - insets.left - insets.right - 16) / (170 * Math.min(win.fontScale, 2))));
   const rules = season.rules as SeasonRules;
   const size = rules.playersOnField;
   const inPool = (ids: string[]) => ids.filter((id) => pool.some((p) => p.id === id)).slice(0, size);
@@ -393,14 +371,17 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
   const played = useMemo(() => computeGameStats(events, rules).players, [events, rules]);
 
   const count = (g: 'MMP' | 'FMP') => pool.filter((p) => picked.includes(p.id) && p.genderMatch === g).length;
-  let ratio: string | null = null;
+  // Two short lines that keep their length as players are picked, so the names below don't move.
+  let counts = '';
+  let need: string | null = null;
   if (team!.division === 'mixed' && rules.ratioRule.kind !== 'none') {
-    ratio = `Picked ${count('FMP')} FMP, ${count('MMP')} MMP`;
+    counts = ` · ${count('FMP')} FMP, ${count('MMP')} MMP`;
     if (rules.ratioRule.kind === 'abba') {
       const major = abbaMajority(state.point, rules.ratioRule.first);
-      const need = Math.ceil(size / 2);
-      const ok = count(major) === need && count(major === 'FMP' ? 'MMP' : 'FMP') === size - need;
-      ratio = `${ok ? '✓' : 'Check ratio:'} point needs ${need} ${major}, ${size - need} ${major === 'FMP' ? 'MMP' : 'FMP'}. ${ratio}`;
+      const minor = major === 'FMP' ? 'MMP' : 'FMP';
+      const most = Math.ceil(size / 2);
+      const ok = count(major) === most && count(minor) === size - most;
+      need = `Needs ${most} ${major}, ${size - most} ${minor}${ok ? ' ✓' : ''}`;
     }
   }
 
@@ -420,7 +401,7 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
   const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 12, gap: 12 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 12, paddingBottom: 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 12, gap: 12 }}>
       {state.nextStartOn === null && (
         <Choice
           label="First point"
@@ -438,22 +419,27 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
           {season.lines.map((l) => <Button key={l.id} label={l.name} onPress={() => setPicked(inPool(l.playerIds))} />)}
         </View>
       )}
-      <Text style={{ color: t.text, fontWeight: '700' }}>{picked.length} of {size} picked</Text>
-      {ratio && <Text style={{ color: t.text }}>{ratio}</Text>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <Text style={{ color: t.text, fontWeight: '700' }}>{picked.length} of {size} picked{counts}</Text>
+      {need && <Text style={{ color: t.text }}>{need}</Text>}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4 }}>
         {pool.map((p) => {
           const on = picked.includes(p.id);
           return (
-            <Pressable
-              key={p.id}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              onPress={() => toggle(p.id)}
-              style={{ minHeight: H, minWidth: 120, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 12, borderWidth: on ? 2 : 1, borderColor: on ? t.link : t.line, backgroundColor: on ? t.chipBlue : t.surface }}
-            >
-              <Text style={{ color: t.text, fontWeight: '700' }}>{on ? '✓ ' : ''}{p.name}</Text>
-              <Text style={{ color: t.muted, fontSize: 12 }}>{p.genderMatch ? `${p.genderMatch} · ` : ''}{played[p.id]?.pointsPlayed ?? 0} pts</Text>
-            </Pressable>
+            <View key={p.id} style={{ width: `${100 / columns}%`, padding: 4 }}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${p.name}, ${p.genderMatch ? `${p.genderMatch}, ` : ''}${played[p.id]?.pointsPlayed ?? 0} points played`}
+                onPress={() => toggle(p.id)}
+                style={{ flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, borderWidth: 2, borderColor: on ? t.link : t.line, backgroundColor: on ? t.chipBlue : t.surface }}
+              >
+                <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? t.link : t.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: t.text, fontWeight: '700' }}>{p.name}</Text>
+                  <Text style={{ color: t.muted, fontSize: 12 }}>{p.genderMatch ? `${p.genderMatch} · ` : ''}{played[p.id]?.pointsPlayed ?? 0} pts</Text>
+                </View>
+              </Pressable>
+            </View>
           );
         })}
       </View>
@@ -467,7 +453,6 @@ function LinePicker({ seasonId, season, saveSeason, state, events, pool, onStart
       />
       {isStaff(team!.role) && <Button label={`Save as ${side} line`} disabled={!picked.length} onPress={savePreset} />}
       {message && <Notice>{message}</Notice>}
-      <Button label="Timeout" onPress={onTimeout} />
       {events.length > 0 && <Button label="End game" onPress={onEnd} />}
     </ScrollView>
   );
